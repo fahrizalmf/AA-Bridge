@@ -91,4 +91,4 @@ Based on [CarAALink](https://github.com/JObersi10/CarAALink) by JObersi10. The A
 
 GPL-3.0, see [LICENSE](LICENSE).
 
-Android Auto is a trademark of Google LLC. AA Bridge is not affiliated with Google or the makers of CarbitLink or QDLink.
+Android Auto is a trademark of Google LLC. AA Bridge is not affiliated with Google or the makers of CarbitLink or QDLink. 

@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory android:title="Video">
+        <ListPreference
+            android:key="video_quality"
+            android:title="Image quality"
+            android:entries="@array/video_quality_entries"
+            android:entryValues="@array/video_quality_values"
+            android:defaultValue="sharp"
+            app:useSimpleSummaryProvider="true" />
         <ListPreference
             android:key="car_orientation"
             android:title="Car screen shape"
@@ -66,11 +74,6 @@
             android:key="car_profiles"
             android:title="Car profiles"
             android:summary="Save/load video and AA settings per car (screen shape, resolution, fill mode, etc.)" />
-        <SwitchPreferenceCompat
-            android:key="video_downscale_720p"
-            android:title="Downscale resolution"
-            android:summary="Send AA a 720p frame instead of 1080p -- fewer pixels for the same adaptive bitrate to cover, less blocky. Separate from Custom resolution below."
-            android:defaultValue="true" />
         <ListPreference
             android:key="aa_fill_mode"
             android:title="Car screen fill"
@@ -90,6 +93,18 @@
             android:title="Auto-crop to car screen shape"
             android:summary="Computes the AA video crop automatically from this car's real screen size, instead of a plain letterbox. Turn off if the picture looks worse than Fit/Fill alone."
             android:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Steering wheel buttons">
+        <SwitchPreferenceCompat
+            android:key="car_keys_media"
+            android:title="Next / previous track from the car"
+            android:summary="Car buttons skip tracks in the music app playing on this phone"
+            android:defaultValue="true" />
+        <Preference
+            android:key="car_keys_learn"
+            android:title="Teach the car's buttons"
+            android:summary="If next/previous do nothing, connect to the car, tap here, and press the button on the steering wheel" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Connection">

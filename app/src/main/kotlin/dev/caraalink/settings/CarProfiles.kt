@@ -22,6 +22,7 @@ object CarProfiles {
         "video_resolution_custom_height",
         "video_frame_rate",
         "video_bitrate_kbps",
+        "video_quality",
         "video_dpi_auto",
         "video_dpi_manual",
         "aa_fill_mode",

@@ -38,6 +38,7 @@ class CarSession(
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
     private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
+    private val mediaKeys = MediaKeys(context, logger)
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
@@ -400,7 +401,11 @@ class CarSession(
         CarScreenInfo.update(config.width, config.height)
         val fps = if (config.wantFps > 0) config.wantFps else 30
         // The car's own request, as CarbitLink sends it; the setting only covers a car that asks for none.
-        val bitRate = if (config.bitRate > 0) config.bitRate else dev.caraalink.settings.AppSettings.videoBitrateKbps(context) * 1000
+        val quality = dev.caraalink.settings.AppSettings.videoQuality(context)
+        val bitRate = VideoQualityPolicy.carBitRate(
+            config.bitRate, dev.caraalink.settings.AppSettings.videoBitrateKbps(context) * 1000, quality,
+        )
+        logger.log("video quality $quality: car asked ${config.bitRate} bps, encoding at $bitRate bps")
         // The dongle re-sends this CONFIG_CAPTURE control message on its own
         // periodically -- not just on an actual resolution/orientation change
         // -- confirmed from a real log: it showed up twice (~9s apart) during
@@ -463,7 +468,14 @@ class CarSession(
 
     override fun onKey(key: Int) {
         logger.log("car key $key")
-        if (key == MirrorControlChannel.KEY_HOME || key == MirrorControlChannel.KEY_BACK) closeAa()
+        if (CarKeys.isReserved(key)) {
+            // A Settings "learn" request still sees it, so the owner is told this button can't be used.
+            CarKeyLearner.offer(key, android.os.SystemClock.elapsedRealtime())
+            closeAa()
+            return
+        }
+        // Steering-wheel next/previous: unknown codes stay logged so they can be learned in Settings.
+        if (!mediaKeys.onCarKey(key)) logger.log("car key $key has no action (learn it in Settings > Steering wheel buttons)")
     }
 
     override fun onDataStreamOpen(stream: MirrorStream) {

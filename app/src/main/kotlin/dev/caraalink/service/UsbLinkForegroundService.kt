@@ -81,6 +81,7 @@ class UsbLinkForegroundService : Service() {
     private var wirelessLink: WirelessLink? = null
     private var wirelessTarget: RememberedCar? = null
     private var connectingTo: String? = null
+    private var connectFailures = 0
     private var carHost: Pair<String, InetAddress?>? = null
     private var wirelessStreamed = false
     private var wirelessTimeout: Runnable? = null
@@ -354,6 +355,7 @@ class UsbLinkForegroundService : Service() {
         closeWireless(disconnect = false)
         wirelessTarget = target
         wirelessStreamed = false
+        connectFailures = 0
         ConnectionStateHolder.update {
             it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
                 phase = ConnectionPhase.DISCONNECTED, target = target)
@@ -424,6 +426,21 @@ class UsbLinkForegroundService : Service() {
         }
 
         override fun onWifiOff() = endWireless(WirelessPhase.WIFI_OFF)
+
+        /** A refused connect() used to sit until the 30 s timeout; scan again and retry a few times instead. */
+        override fun onConnectFailed(reason: Int) {
+            if (stopping || wirelessTarget == null || carHost != null) return
+            if (++connectFailures > MAX_CONNECT_FAILURES) {
+                wirelessLog.log("connect refused $connectFailures times -- leaving it to the attempt timeout")
+                return
+            }
+            wirelessLog.log("connect refused (${WirelessLink.reasonName(reason)}), retry $connectFailures/$MAX_CONNECT_FAILURES in 2 s")
+            handler.postDelayed({
+                if (stopping || wirelessTarget == null || carHost != null) return@postDelayed
+                connectingTo = null
+                wirelessLink?.scan()
+            }, 2_000)
+        }
     }
 
     /** Our own name first; CarbitLink's only if the car hasn't connected back within 3 s. */
@@ -431,7 +448,10 @@ class UsbLinkForegroundService : Service() {
         Thread({
             val before = SocketTransport.accepted
             for ((label, pkg) in listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)) {
-                val answered = CarHello.send(host, local, pkg)
+                // Looked up again each time: right after the group forms our own address may not be assigned yet.
+                val bind = WirelessLink.p2pAddress(host) ?: local
+                wirelessLog.log("hello as $label to $host:${CarHello.PORT} from ${bind?.hostAddress ?: "any interface"}")
+                val answered = CarHello.send(host, bind, pkg)
                 val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
                 while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
                 if (SocketTransport.accepted > before) {
@@ -462,6 +482,7 @@ class UsbLinkForegroundService : Service() {
         val target = wirelessTarget ?: return
         cancelWirelessTimeout()
         reconnectUntil = 0L
+        connectFailures = 0
         wirelessStreamed = true
         AppSettings.setWirelessCar(this, target)
         ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.IDLE, suggestion = null) }
@@ -665,6 +686,7 @@ class UsbLinkForegroundService : Service() {
         private val QD_RECONNECT_DELAYS_MS = longArrayOf(6_000, 6_000, 10_000, 30_000, 60_000)
         private const val OPEN_TO_RECONNECT_ID = 4
         private const val SEARCH_TIMEOUT_MS = 30_000L
+        private const val MAX_CONNECT_FAILURES = 3
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RECONNECT_WINDOW_MS = 120_000L
         private const val HELLO_WAIT_MS = 3_000L

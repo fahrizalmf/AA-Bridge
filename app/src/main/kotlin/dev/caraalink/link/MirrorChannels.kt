@@ -111,6 +111,7 @@ class MirrorControlChannel(
 ) : AdbTransport.StreamHandler {
 
     private val framers = HashMap<Int, ReqFramer>()
+    private var otherEvents = 0
 
     override fun onOpen(stream: MirrorStream) {
         framers[stream.localId] = ReqFramer()
@@ -160,7 +161,13 @@ class MirrorControlChannel(
                     1 -> host.onTouch(MotionEvent.ACTION_UP, x, y)
                     2 -> host.onTouch(MotionEvent.ACTION_DOWN, x, y)
                     3 -> host.onTouch(MotionEvent.ACTION_MOVE, x, y)
-                    4 -> host.onKey(key)
+                    4 -> {
+                        // Full body for key events: whether x/y/slot carry a down/up state is still unknown.
+                        logger.logBytes("MIRROR key event", body, body.size)
+                        host.onKey(key)
+                    }
+                    // Not seen in captures yet; a steering-wheel button might arrive this way, so keep it visible.
+                    else -> if (otherEvents++ < OTHER_EVENTS_LOGGED) logger.logBytes("MIRROR screen event type $evType", body, body.size)
                 }
             }
             else -> stream.write(req(RLY_UN_SUPPORT, null))
@@ -176,8 +183,9 @@ class MirrorControlChannel(
         const val RLY_UN_SUPPORT = 0x7F02
         const val RLY_INIT_FAILED = 0x7F05
         const val H264 = 2
-        const val KEY_HOME = 1042
-        const val KEY_BACK = 1044
+        const val KEY_HOME = CarKeys.KEY_HOME
+        const val KEY_BACK = CarKeys.KEY_BACK
+        private const val OTHER_EVENTS_LOGGED = 40
     }
 }
 

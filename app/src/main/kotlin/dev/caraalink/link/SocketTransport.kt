@@ -62,7 +62,7 @@ class SocketTransport(
         while (running.get()) {
             val socket = try { server.accept() } catch (e: IOException) { break }
             val iface = runCatching { java.net.NetworkInterface.getByInetAddress(socket.localAddress)?.name }.getOrNull()
-            if (!acceptsInterface(iface)) {
+            if (!acceptsInterface(iface, socket.localAddress?.hostAddress)) {
                 logger.log("refused tcp:$port from ${socket.remoteSocketAddress} on $iface")
                 runCatching { socket.close() }
                 continue
@@ -144,8 +144,13 @@ class SocketTransport(
     }
 
     companion object {
-        /** The car only reaches us over Wi-Fi Direct; anyone on the phone's other networks is refused. */
-        internal fun acceptsInterface(name: String?): Boolean = name?.startsWith("p2p") == true
+        /**
+         * The car only reaches us over Wi-Fi Direct; anyone on the phone's other networks is refused.
+         * Interface names differ by phone maker and getByInetAddress can return null, so an address on
+         * Android's Wi-Fi Direct group subnet (192.168.49.0/24) counts too.
+         */
+        internal fun acceptsInterface(name: String?, localAddress: String? = null): Boolean =
+            name?.startsWith("p2p") == true || localAddress?.startsWith("192.168.49.") == true
 
         const val PXC_PORT = 10922
         val PORTS = listOf(PXC_PORT, 10921, 10920)

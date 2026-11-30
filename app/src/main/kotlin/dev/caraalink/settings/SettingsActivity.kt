@@ -27,7 +27,7 @@ class SettingsActivity : AppCompatActivity() {
         private val videoSettingKeys = setOf(
             "car_orientation", "video_resolution_mode", "video_resolution_custom_width",
             "video_resolution_custom_height", "video_frame_rate", "video_dpi_auto", "video_dpi_manual",
-            "aa_auto_crop", "video_downscale_720p",
+            "aa_auto_crop", "video_downscale_720p", "video_quality",
         )
         private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key in videoSettingKeys) {
@@ -62,10 +62,105 @@ class SettingsActivity : AppCompatActivity() {
                 showCarProfilesDialog()
                 true
             }
+            findPreference<Preference>("car_keys_learn")?.setOnPreferenceClickListener {
+                showCarKeysDialog()
+                true
+            }
+            updateCarKeysSummary()
             findPreference<Preference>("check_for_updates_now")?.setOnPreferenceClickListener {
                 dev.caraalink.update.UpdateChecker.checkNow(requireContext(), manual = true)
                 true
             }
+        }
+
+        private fun updateCarKeysSummary() {
+            val learned = AppSettings.learnedCarKeys(requireContext())
+            val last = dev.caraalink.link.CarKeyLearner.lastKey
+            val lines = buildList {
+                add(if (learned.isEmpty()) "Nothing taught yet" else "Taught: " + learned.entries.joinToString { "${it.value.label()} = ${it.key}" })
+                if (last != null) add("Last button from the car: ${last.first}")
+                add("Connect to the car, tap here, and press the button on the steering wheel")
+            }
+            findPreference<Preference>("car_keys_learn")?.summary = lines.joinToString("\n")
+        }
+
+        private fun dev.caraalink.link.MediaAction.label() = when (this) {
+            dev.caraalink.link.MediaAction.NEXT -> "Next"
+            dev.caraalink.link.MediaAction.PREVIOUS -> "Previous"
+            dev.caraalink.link.MediaAction.PLAY_PAUSE -> "Play/Pause"
+        }
+
+        private fun showCarKeysDialog() {
+            val context = requireContext()
+            val actions = dev.caraalink.link.MediaAction.values()
+            val items = actions.map { "Teach ${it.label()}" } + "Forget taught buttons"
+            android.app.AlertDialog.Builder(context)
+                .setTitle("Steering wheel buttons")
+                .setItems(items.toTypedArray()) { _, which ->
+                    if (which == actions.size) {
+                        AppSettings.setLearnedCarKeys(context, emptyMap())
+                        updateCarKeysSummary()
+                        Toast.makeText(context, "Taught buttons forgotten", Toast.LENGTH_SHORT).show()
+                    } else {
+                        learnKey(actions[which])
+                    }
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
+
+        /** Waits for the next key the car sends; the car session binds it (see MediaKeys). */
+        private fun learnKey(action: dev.caraalink.link.MediaAction) {
+            val context = requireContext()
+            val learner = dev.caraalink.link.CarKeyLearner
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            var dialog: android.app.AlertDialog? = null
+            // Set from the car session's thread the moment a key is bound; the watcher below must not
+            // report "nothing arrived" in the gap before the posted finish runs.
+            val learned = java.util.concurrent.atomic.AtomicBoolean(false)
+            var finished = false
+            val finish: (String) -> Unit = finish@{ message ->
+                if (finished) return@finish
+                finished = true
+                learner.onLearned = null
+                learner.cancel()
+                main.removeCallbacksAndMessages(null)
+                dialog?.dismiss()
+                if (isAdded) {
+                    updateCarKeysSummary()
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+            }
+            learner.onLearned = { result ->
+                learned.set(true)
+                main.post { finish("${result.action.label()} is now button ${result.code}") }
+            }
+            learner.start(action, startedAt)
+            // HOME/BACK are reserved: offer() refuses them, so say so instead of waiting out the timeout.
+            val watchReserved = object : Runnable {
+                override fun run() {
+                    if (learned.get() || finished) return
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val last = learner.lastKey
+                    if (last != null && last.second > startedAt && dev.caraalink.link.CarKeys.isReserved(last.first)) {
+                        finish("That button is the car's Home/Back and already closes Android Auto. Try another one.")
+                        return
+                    }
+                    if (!learner.isLearning(now)) {
+                        finish("No button arrived from the car. Is AA Bridge connected? Some cars send these buttons over Bluetooth instead.")
+                        return
+                    }
+                    main.postDelayed(this, 250)
+                }
+            }
+            dialog = android.app.AlertDialog.Builder(context)
+                .setTitle("Teach ${action.label()}")
+                .setMessage("Press the ${action.label()} button on the steering wheel now (20 seconds).")
+                .setNegativeButton("Cancel") { _, _ -> finish("Cancelled") }
+                .setCancelable(false)
+                .show()
+            main.postDelayed(watchReserved, 250)
         }
 
         private fun showCarProfilesDialog() {

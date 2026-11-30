@@ -1,5 +1,8 @@
 package dev.caraalink.settings
 
+import dev.caraalink.link.CarKeys
+import dev.caraalink.link.MediaAction
+import dev.caraalink.link.VideoQuality
 import dev.caraalink.wireless.RememberedCar
 import android.content.Context
 import androidx.preference.PreferenceManager
@@ -153,8 +156,29 @@ object AppSettings {
      * same bitrate. Only applies to the plain auto-resolution path --
      * Custom resolution still wins outright when it's set.
      */
-    fun videoDownscale720p(context: Context): Boolean =
-        prefs(context).getBoolean("video_downscale_720p", true)
+    fun videoDownscale720p(context: Context): Boolean = videoQuality(context) != VideoQuality.SHARP
+
+    /**
+     * Replaces the old "Downscale resolution" switch. SHARP sends AA a 1080p frame (the car's 1920 width
+     * maps 1:1) and raises the car encoder's bitrate; FAST is the previous 720p behaviour.
+     */
+    fun videoQuality(context: Context): VideoQuality =
+        when (prefs(context).getString("video_quality", null)) {
+            "fast" -> VideoQuality.FAST
+            "balanced" -> VideoQuality.BALANCED
+            "sharp" -> VideoQuality.SHARP
+            else -> VideoQuality.SHARP // the default for new and upgraded installs
+        }
+
+    /** Steering-wheel codes the owner taught in Settings, code -> action. */
+    fun learnedCarKeys(context: Context): Map<Int, MediaAction> =
+        CarKeys.decode(prefs(context).getString("car_keys_learned", null))
+
+    fun setLearnedCarKeys(context: Context, map: Map<Int, MediaAction>) =
+        prefs(context).edit().putString("car_keys_learned", CarKeys.encode(map)).apply()
+
+    fun steeringKeysEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("car_keys_media", true)
 
     /** Moves every install once onto 720p at 30 fps, which tested much faster than 1080p at 60. */
     fun applyFastVideoDefaults(context: Context) {

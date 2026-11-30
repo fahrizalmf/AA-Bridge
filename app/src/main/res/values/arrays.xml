@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="video_quality_entries">
+        <item>Sharp: 1080p from Android Auto, 8 Mbit/s to the car</item>
+        <item>Balanced: 720p, 6 Mbit/s</item>
+        <item>Fast: 720p, the car\'s own bitrate (older phones)</item>
+    </string-array>
+    <string-array name="video_quality_values">
+        <item>sharp</item>
+        <item>balanced</item>
+        <item>fast</item>
+    </string-array>
+
     <string-array name="resolution_mode_entries">
         <item>Match head unit (auto)</item>
         <item>Custom</item>

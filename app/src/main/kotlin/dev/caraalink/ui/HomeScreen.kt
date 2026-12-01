@@ -22,14 +22,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
@@ -94,6 +92,46 @@ private fun rememberConnection(): ConnectionSnapshot {
     return snapshot
 }
 
+/** Accessibility can be switched on or off in Settings while we're away; read it again on every resume. */
+@Composable
+private fun rememberTouchControlOn(): Boolean {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(dev.caraalink.video.MirrorTouchService.isEnabled(context)) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            on = dev.caraalink.video.MirrorTouchService.isEnabled(context)
+        }
+    }
+    return on
+}
+
+/**
+ * Phone screen on the car, for YouTube and other apps Android Auto won't run. Only offered with a car
+ * connected: the picture goes into that car session's video stream.
+ */
+@Composable
+private fun MirrorControls() {
+    val context = LocalContext.current
+    val mirroring by dev.caraalink.video.PhoneMirror.active.collectAsState()
+    val touchOn = rememberTouchControlOn()
+    if (mirroring) {
+        Text(stringResource(R.string.mirror_active), style = MaterialTheme.typography.bodyMedium, color = Dash.Teal, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        AmberButton(stringResource(R.string.mirror_stop), { dev.caraalink.video.MirrorConsentActivity.stop(context) })
+    } else {
+        GlowButton(stringResource(R.string.mirror_start), { dev.caraalink.video.MirrorConsentActivity.start(context) })
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.mirror_hint), style = MaterialTheme.typography.bodySmall, color = Dash.Muted, textAlign = TextAlign.Center)
+    }
+    if (!touchOn) {
+        Spacer(Modifier.height(2.dp))
+        DashLink(stringResource(R.string.mirror_touch_off)) {
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
 /** The wordmark on screens without the settings gear. */
 @Composable
 fun BrandBar(modifier: Modifier = Modifier) {
@@ -111,9 +149,15 @@ fun BrandBar(modifier: Modifier = Modifier) {
 
 /** Starts the wireless search: the remembered car, or [address] when the driver picked one. */
 fun startWireless(context: Context, address: String? = null, name: String? = null) {
+    if (address == UsbLinkForegroundService.HOTSPOT_ADDRESS) return startHotspot(context)
     val intent = Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_START_WIRELESS)
     if (address != null) intent.putExtra(UsbLinkForegroundService.EXTRA_CAR_ADDRESS, address).putExtra(UsbLinkForegroundService.EXTRA_CAR_NAME, name)
     context.startForegroundService(intent)
+}
+
+/** For head units that join the phone's own hotspot instead of using Wi-Fi Direct. */
+fun startHotspot(context: Context) {
+    context.startForegroundService(Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_START_HOTSPOT))
 }
 
 private fun retryWireless(context: Context, connection: ConnectionSnapshot) {
@@ -154,19 +198,17 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(20.dp))
-            val car = painterResource(R.drawable.ic_car)
-            val warning = rememberVectorPainter(Icons.Rounded.Warning)
+            Spacer(Modifier.height(12.dp))
             when (state) {
-                HomeState.READY -> StatusRing(RingMode.IDLE, car, stringResource(R.string.ring_ready))
-                HomeState.SEARCHING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_searching))
-                HomeState.CONNECTING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_connecting))
-                HomeState.CONNECTED -> StatusRing(RingMode.FULL, car, stringResource(R.string.ring_connected))
-                HomeState.NEEDS_TAP -> StatusRing(RingMode.ALERT, painterResource(R.drawable.ic_touch_app), stringResource(R.string.ring_needs_tap))
-                HomeState.NOT_FOUND -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_not_found))
-                HomeState.WIFI_OFF -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_wifi_off))
+                HomeState.READY -> CarHero(RingMode.IDLE, stringResource(R.string.ring_ready))
+                HomeState.SEARCHING -> CarHero(RingMode.SPIN, stringResource(R.string.ring_searching))
+                HomeState.CONNECTING -> CarHero(RingMode.SPIN, stringResource(R.string.ring_connecting))
+                HomeState.CONNECTED -> CarHero(RingMode.FULL, stringResource(R.string.ring_connected))
+                HomeState.NEEDS_TAP -> CarHero(RingMode.ALERT, stringResource(R.string.ring_needs_tap))
+                HomeState.NOT_FOUND -> CarHero(RingMode.ALERT, stringResource(R.string.ring_not_found))
+                HomeState.WIFI_OFF -> CarHero(RingMode.ALERT, stringResource(R.string.ring_wifi_off))
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
             val title = when (state) {
                 HomeState.READY -> stringResource(R.string.home_ready_title)
                 HomeState.NEEDS_TAP -> stringResource(R.string.home_needs_tap_title)
@@ -233,9 +275,16 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
 private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpenNearby: () -> Unit) {
     val context = LocalContext.current
     when (state) {
-        HomeState.READY -> GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
+        HomeState.READY -> {
+            GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
+            Spacer(Modifier.height(8.dp))
+            HotspotTile { startHotspot(context) }
+        }
         HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
-        HomeState.CONNECTED -> if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
+        HomeState.CONNECTED -> {
+            MirrorControls()
+            if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
+        }
         HomeState.NEEDS_TAP -> AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
         HomeState.NOT_FOUND -> {
             GlowButton(stringResource(R.string.home_try_again), { retryWireless(context, connection) })
@@ -261,6 +310,28 @@ fun SendLogsLink() {
             runCatching { withContext(Dispatchers.IO) { DiagnosticLogger(context, "app").shareAllLogsIntent() } }
                 .onSuccess { context.startActivity(Intent.createChooser(it, null)) }
                 .onFailure { Toast.makeText(context, it.toString(), Toast.LENGTH_LONG).show() }
+        }
+    }
+}
+
+/** Second way in: the head unit joins this phone's hotspot (CarbitLink "Android WiFi"). */
+@Composable
+private fun HotspotTile(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Dash.Tile)
+            .border(1.dp, Dash.TileBorder, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_wifi), contentDescription = null, tint = Dash.Teal)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.home_connect_hotspot), color = Dash.Text, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.home_connect_hotspot_hint), color = Dash.Muted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

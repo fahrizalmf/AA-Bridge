@@ -1,0 +1,129 @@
+package dev.caraalink.wireless
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Handler
+import android.os.Looper
+import dev.caraalink.diagnostics.DiagnosticLogger
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+
+/**
+ * Finds a head unit that joined the phone's own Wi-Fi hotspot.
+ *
+ * Some cars (CarbitLink "Android WiFi", EC_TRANSPORT_ANDROID_WIFI in docs/CarbitLink-Protocol.md) don't use
+ * Wi-Fi Direct: the owner turns the phone's hotspot on and the head unit connects to it. The protocol after
+ * that is the same as over Wi-Fi Direct (the car's `_EasyConn._tcp` record, hello on 10930, car connects back
+ * to 10920-10922), so only finding the car differs. Two ways run side by side: mDNS, and asking every address
+ * on the hotspot's subnet for the hello port. The phone can't list hotspot clients itself (Android 10+ hides
+ * the ARP table), hence the probe.
+ */
+class HotspotFinder(
+    private val context: Context,
+    private val logger: DiagnosticLogger,
+    private val onFound: (host: String, local: InetAddress?) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var running = false
+    @Volatile private var reported = false
+    private var nsdListener: NsdManager.DiscoveryListener? = null
+
+    fun start() {
+        if (running) return
+        running = true
+        reported = false
+        startNsd()
+        Thread({ probeLoop() }, "hotspot-finder").apply { isDaemon = true }.start()
+    }
+
+    fun stop() {
+        running = false
+        stopNsd()
+    }
+
+    private fun report(host: String, local: InetAddress?, how: String) = main.post {
+        if (!running || reported) return@post
+        reported = true
+        logger.log("hotspot: head unit found at $host by $how (our address ${local?.hostAddress})")
+        stop()
+        onFound(host, local)
+    }
+
+    private fun probeLoop() {
+        var round = 0
+        val diagnosed = HashSet<String>()
+        while (running) {
+            val locals = candidates()
+            if (round == 0 || round % 10 == 0) {
+                logger.log(
+                    if (locals.isEmpty()) "hotspot: no hotspot/Wi-Fi address on this phone -- is the hotspot on?"
+                    else "hotspot: probing ${locals.joinToString { "${it.first} ${it.second.hostAddress}" }}",
+                )
+            }
+            for ((iface, local) in locals) {
+                if (!running) return
+                val result = CarProbe.scan(CarProbe.subnetHosts(local), CarHello.PORT, local) { !running || reported }
+                result.open?.let {
+                    report(it, local, "probe on $iface")
+                    return
+                }
+                // Devices that refuse the hello port are on the hotspot but not answering as a head unit yet.
+                // Only on the hotspot itself, and a few: a home Wi-Fi can have dozens of devices.
+                if (!HotspotNet.isLikelyHotspot(iface) && locals.size > 1) continue
+                for (host in result.alive.take(MAX_DIAGNOSED)) if (diagnosed.add(host)) {
+                    val open = CarProbe.openPorts(host, HotspotNet.DIAGNOSTIC_PORTS, local)
+                    logger.log("hotspot: $host is on $iface but not on ${CarHello.PORT}; open ports: ${open.ifEmpty { "none of ${HotspotNet.DIAGNOSTIC_PORTS}" }}")
+                }
+            }
+            round++
+            Thread.sleep(2_000)
+        }
+    }
+
+    private fun candidates(): List<Pair<String, Inet4Address>> = runCatching {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { i -> i.inetAddresses.toList().filterIsInstance<Inet4Address>().map { i.name to it } }
+            .filter { (name, addr) -> HotspotNet.isHotspotCandidate(name, addr.hostAddress ?: "") }
+            .sortedBy { (name, _) -> if (HotspotNet.isLikelyHotspot(name)) 0 else 1 }
+    }.getOrDefault(emptyList())
+
+    private fun startNsd() {
+        val nsd = context.getSystemService(NsdManager::class.java) ?: return
+        val l = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(type: String) = logger.log("hotspot: mDNS browsing $type")
+            override fun onDiscoveryStopped(type: String) {}
+            override fun onStartDiscoveryFailed(type: String, code: Int) = logger.log("hotspot: mDNS start failed: $code")
+            override fun onStopDiscoveryFailed(type: String, code: Int) {}
+            override fun onServiceLost(s: NsdServiceInfo) {}
+
+            @Suppress("DEPRECATION")
+            override fun onServiceFound(s: NsdServiceInfo) {
+                logger.log("hotspot: mDNS saw '${s.serviceName}'")
+                nsd.resolveService(s, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(s: NsdServiceInfo, code: Int) = logger.log("hotspot: mDNS resolve failed: $code")
+                    override fun onServiceResolved(s: NsdServiceInfo) {
+                        val host = (s.host as? Inet4Address)?.hostAddress ?: return
+                        val local = candidates().firstOrNull { CarProbe.sameSubnet(it.second, s.host) }?.second
+                        report(host, local, "mDNS")
+                    }
+                })
+            }
+        }
+        nsdListener = l
+        runCatching { nsd.discoverServices("_EasyConn._tcp.", NsdManager.PROTOCOL_DNS_SD, l) }
+            .onFailure { logger.log("hotspot: mDNS unavailable: $it") }
+    }
+
+    private fun stopNsd() {
+        val l = nsdListener ?: return
+        nsdListener = null
+        runCatching { context.getSystemService(NsdManager::class.java)?.stopServiceDiscovery(l) }
+    }
+
+    companion object {
+        private const val MAX_DIAGNOSED = 4
+    }
+}

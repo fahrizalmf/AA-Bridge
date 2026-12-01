@@ -98,4 +98,17 @@
     <string name="tile_link">الاتصال</string>
     <string name="link_wireless_short">لاسلكي</string>
     <string name="link_cable_short">كابل</string>
+    <!-- عرض شاشة الهاتف -->
+    <string name="mirror_start">اعرض شاشة الهاتف على السيارة</string>
+    <string name="mirror_stop">إيقاف عرض شاشة الهاتف</string>
+    <string name="mirror_hint">لتطبيق YouTube والتطبيقات التي يحظرها Android Auto. أدر الهاتف أفقيًا لملء الشاشة. الصوت عبر البلوتوث.</string>
+    <string name="mirror_active">السيارة تعرض شاشة هذا الهاتف</string>
+    <string name="mirror_touch_off">لا تتحكم شاشة السيارة في الهاتف بعد. اضغط لتفعيل التحكم باللمس</string>
+    <string name="mirror_touch_service_label">لمس السيارة في AA Bridge</string>
+    <string name="mirror_touch_service_description">يتيح لشاشة السيارة اللمسية النقر والسحب على هذا الهاتف أثناء عرض شاشته على السيارة. لا يقرأ محتوى الشاشة.</string>
+    <string name="hero_change_photo">استخدم صورة سيارتي</string>
+    <string name="hero_use_drawing">استخدم الرسم</string>
+    <string name="home_connect_hotspot">الاتصال عبر نقطة اتصال الهاتف</string>
+    <string name="home_connect_hotspot_hint">للشاشات التي تتصل بنقطة اتصال هذا الهاتف: شغّل نقطة الاتصال ثم صِل الشاشة بها أولًا</string>
+    <string name="hotspot_car_name">شاشة السيارة (نقطة اتصال)</string>
 </resources>

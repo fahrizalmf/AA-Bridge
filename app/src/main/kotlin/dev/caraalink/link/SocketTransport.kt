@@ -62,7 +62,7 @@ class SocketTransport(
         while (running.get()) {
             val socket = try { server.accept() } catch (e: IOException) { break }
             val iface = runCatching { java.net.NetworkInterface.getByInetAddress(socket.localAddress)?.name }.getOrNull()
-            if (!acceptsInterface(iface, socket.localAddress?.hostAddress)) {
+            if (!acceptsInterface(iface, socket.localAddress?.hostAddress) && !acceptsHotspot(socket.localAddress?.hostAddress, socket.inetAddress?.hostAddress)) {
                 logger.log("refused tcp:$port from ${socket.remoteSocketAddress} on $iface")
                 runCatching { socket.close() }
                 continue
@@ -151,6 +151,19 @@ class SocketTransport(
          */
         internal fun acceptsInterface(name: String?, localAddress: String? = null): Boolean =
             name?.startsWith("p2p") == true || localAddress?.startsWith("192.168.49.") == true
+
+        /**
+         * Hotspot mode: the head unit joined the phone's own hotspot, so it reaches us on the hotspot
+         * interface, not Wi-Fi Direct. Only that address of ours, or the head unit we found, is let in.
+         */
+        @Volatile var hotspotLocal: String? = null
+        @Volatile var hotspotPeer: String? = null
+
+        internal fun acceptsHotspot(localAddress: String?, remoteAddress: String?): Boolean {
+            val local = hotspotLocal
+            val peer = hotspotPeer
+            return (local != null && localAddress == local) || (peer != null && remoteAddress == peer)
+        }
 
         const val PXC_PORT = 10922
         val PORTS = listOf(PXC_PORT, 10921, 10920)

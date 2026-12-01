@@ -118,4 +118,18 @@
     <string name="support_in_egypt" translatable="false">في مصر؟</string>
     <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
     <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
+    <!-- Phone screen mirroring (YouTube and other apps Android Auto blocks) -->
+    <string name="mirror_start">Show phone screen on car</string>
+    <string name="mirror_stop">Stop showing phone screen</string>
+    <string name="mirror_hint">For YouTube and other apps Android Auto blocks. Turn the phone sideways for full screen. Sound plays over Bluetooth.</string>
+    <string name="mirror_active">The car is showing this phone\'s screen</string>
+    <string name="mirror_touch_off">Car touchscreen can\'t control the phone yet. Tap to turn on touch control</string>
+    <string name="mirror_touch_service_label">AA Bridge car touch</string>
+    <string name="mirror_touch_service_description">Lets the car\'s touchscreen tap and swipe on this phone while its screen is shown on the car. It does not read what is on the screen.</string>
+    <!-- Home: car picture and hotspot wireless -->
+    <string name="hero_change_photo">Use a photo of my car</string>
+    <string name="hero_use_drawing">Use the drawing</string>
+    <string name="home_connect_hotspot">Connect via phone hotspot</string>
+    <string name="home_connect_hotspot_hint">For head units that join this phone\'s hotspot: turn the hotspot on and connect the head unit to it first</string>
+    <string name="hotspot_car_name">Head unit (hotspot)</string>
 </resources>

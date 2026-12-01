@@ -43,9 +43,26 @@ object CarProbe {
         timeoutMs: Int = 600,
         parallel: Int = 32,
         isCancelled: () -> Boolean = { false },
-    ): String? {
-        if (hosts.isEmpty()) return null
+    ): String? = scan(hosts, port, local, timeoutMs, parallel, isCancelled).open
+
+    /**
+     * @property open first host that accepted on the port.
+     * @property alive hosts that answered "connection refused": they exist on the network, just not on that
+     * port. For a head unit that never answers on the hello port, that is the clue worth logging.
+     */
+    data class Result(val open: String?, val alive: List<String>)
+
+    fun scan(
+        hosts: List<String>,
+        port: Int,
+        local: InetAddress?,
+        timeoutMs: Int = 600,
+        parallel: Int = 32,
+        isCancelled: () -> Boolean = { false },
+    ): Result {
+        if (hosts.isEmpty()) return Result(null, emptyList())
         val found = AtomicReference<String?>(null)
+        val alive = java.util.concurrent.ConcurrentLinkedQueue<String>()
         val pool = Executors.newFixedThreadPool(parallel.coerceIn(1, hosts.size)) { r -> Thread(r, "car-probe").apply { isDaemon = true } }
         try {
             for (host in hosts) pool.execute {
@@ -55,6 +72,8 @@ object CarProbe {
                     if (local != null) s.bind(InetSocketAddress(local, 0))
                     s.connect(InetSocketAddress(host, port), timeoutMs)
                     found.compareAndSet(null, host)
+                } catch (e: java.net.ConnectException) {
+                    if (e.message?.contains("refused", ignoreCase = true) == true) alive += host
                 } catch (_: Exception) {
                 } finally {
                     runCatching { s.close() }
@@ -65,6 +84,21 @@ object CarProbe {
         } finally {
             pool.shutdownNow()
         }
-        return found.get()
+        return Result(found.get(), alive.toList().sortedBy { it.substringAfterLast('.').toIntOrNull() ?: 0 })
     }
+
+    /** Which of [ports] [host] accepts, for the log when a head unit is on the network but silent on the hello port. */
+    fun openPorts(host: String, ports: List<Int>, local: InetAddress?, timeoutMs: Int = 500): List<Int> =
+        ports.filter { port ->
+            val s = Socket()
+            try {
+                if (local != null) s.bind(InetSocketAddress(local, 0))
+                s.connect(InetSocketAddress(host, port), timeoutMs)
+                true
+            } catch (_: Exception) {
+                false
+            } finally {
+                runCatching { s.close() }
+            }
+        }
 }

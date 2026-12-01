@@ -49,6 +49,18 @@ class CarSession(
 
     @Volatile private var released = false
 
+    /** Car shows the phone screen instead of Android Auto; Android Auto is closed first so it isn't left running. */
+    fun startMirror(projection: android.media.projection.MediaProjection) {
+        if (released) {
+            projection.stop()
+            return
+        }
+        closeAa()
+        display.startMirror(projection)
+    }
+
+    fun stopMirror() = display.stopMirror()
+
     private val frameLock = Any()
     @Volatile private var dataStream: MirrorStream? = null
     private var codecConfig: ByteArray? = null
@@ -471,6 +483,11 @@ class CarSession(
         if (CarKeys.isReserved(key)) {
             // A Settings "learn" request still sees it, so the owner is told this button can't be used.
             CarKeyLearner.offer(key, android.os.SystemClock.elapsedRealtime())
+            if (display.mode == CarDisplay.Mode.MIRROR) {
+                // Back steps back inside the phone app (YouTube full screen -> list); Home leaves mirroring.
+                if (key == CarKeys.KEY_HOME || !display.mirrorBack()) display.stopMirror()
+                return
+            }
             closeAa()
             return
         }

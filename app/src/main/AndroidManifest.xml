@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -87,7 +88,28 @@
         <service
             android:name=".service.UsbLinkForegroundService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice|microphone|location" />
+            android:foregroundServiceType="connectedDevice|microphone|location|mediaProjection" />
+
+        <!-- Phone screen on the car (YouTube etc.): asks Android's screen-sharing question, nothing else. -->
+        <activity
+            android:name=".video.MirrorConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Car touchscreen -> phone while mirrored. Off until the owner enables it in Accessibility settings. -->
+        <service
+            android:name=".video.MirrorTouchService"
+            android:exported="false"
+            android:label="@string/mirror_touch_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/mirror_touch_service" />
+        </service>
 
 
         <provider

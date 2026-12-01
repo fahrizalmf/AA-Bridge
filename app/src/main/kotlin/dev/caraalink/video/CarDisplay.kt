@@ -3,6 +3,7 @@ package dev.caraalink.video
 import android.app.Presentation
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.media.projection.MediaProjection
 import android.hardware.display.VirtualDisplay
 import android.os.Handler
 import android.os.Looper
@@ -22,7 +23,7 @@ class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
 ) {
-    enum class Mode { STATUS, AA }
+    enum class Mode { STATUS, AA, MIRROR }
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
@@ -35,23 +36,72 @@ class CarDisplay(
         private set
     private var touchDownAt = 0L
 
+    // The encoder surface last handed over, so mirroring can take it and give it back.
+    private var surface: Surface? = null
+    private var surfaceW = 0
+    private var surfaceH = 0
+    private var surfaceDpi = 0
+    @Volatile private var mirror: PhoneMirror? = null
+    private val gesture = GestureRecorder()
+    private var gestureOnPhone = false
+
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
         val dpi = (minOf(w, h) / 720f * 213).toInt().coerceIn(120, 320)
+        this.surface = surface
+        surfaceW = w
+        surfaceH = h
+        surfaceDpi = dpi
+        val m = mirror
+        // While mirroring, the phone screen owns the encoder; our own display waits without a surface.
+        val own = if (m != null) null else surface
         val existing = carDisplay
         if (existing == null) {
             val dm = context.getSystemService(DisplayManager::class.java)
-            carDisplay = dm.createVirtualDisplay("CarAALink", w, h, dpi, surface, 0)
+            carDisplay = dm.createVirtualDisplay("CarAALink", w, h, dpi, own, 0)
             if (carDisplay == null) logger.log("createVirtualDisplay returned null -- the car gets no picture")
         } else {
             existing.resize(w, h, dpi)
-            existing.surface = surface
+            existing.surface = own
         }
+        if (m != null) m.attach(surface, w, h, dpi) else showCurrent()
+    }
+
+    /**
+     * Shows the phone's own screen on the car (for apps Android Auto won't run, like YouTube) until
+     * [stopMirror], the owner stops it from the status bar, or the session ends.
+     */
+    fun startMirror(projection: MediaProjection) = main.post {
+        mirror?.end()
+        val m = PhoneMirror(context, projection) { onMirrorEnded() }
+        mirror = m
+        mode = Mode.MIRROR
+        presentation?.dismiss()
+        presentation = null
+        carDisplay?.surface = null
+        surface?.let { m.attach(it, surfaceW, surfaceH, surfaceDpi) }
+        if (mirror === m) {
+            PhoneMirror.markActive()
+            logger.log("mirroring the phone screen at ${surfaceW}x$surfaceH")
+        }
+    }
+
+    fun stopMirror() = main.post { mirror?.end() }
+
+    private fun onMirrorEnded() {
+        mirror = null
+        gestureOnPhone = false
+        logger.log("mirroring ended")
+        carDisplay?.surface = surface
+        screen = CarScreen.CLOSED
+        mode = Mode.STATUS
         showCurrent()
     }
 
     fun showStatus(screen: CarScreen) = main.post {
         this.screen = screen
+        // Android Auto's own comings and goings don't interrupt a mirrored phone screen.
+        if (mirror != null) return@post
         mode = Mode.STATUS
         showCurrent()
     }
@@ -75,6 +125,8 @@ class CarDisplay(
         aaMargin = widthMargin to heightMargin
         aaOnSurface = onSurface
         aaOnTouch = onTouch
+        // Opening Android Auto takes the car screen back from mirroring.
+        mirror?.end()
         mode = Mode.AA
         showCurrent()
     }
@@ -113,6 +165,10 @@ class CarDisplay(
 
     /** Car touch in car-display pixels, delivered to whatever is on screen. */
     fun touch(action: Int, x: Float, y: Float) = main.post {
+        mirror?.let { m ->
+            mirrorTouch(m, action, x, y)
+            return@post
+        }
         val view = presentation?.window?.decorView ?: return@post
         val now = SystemClock.uptimeMillis()
         if (action == MotionEvent.ACTION_DOWN) touchDownAt = now
@@ -121,10 +177,37 @@ class CarDisplay(
         ev.recycle()
     }
 
+    /** Car touches replayed on the phone as accessibility gestures (see MirrorTouchService). */
+    private fun mirrorTouch(m: PhoneMirror, action: Int, x: Float, y: Float) {
+        val (pw, ph) = m.phoneSize()
+        val now = SystemClock.uptimeMillis()
+        when (action) {
+            MotionEvent.ACTION_DOWN -> {
+                val p = MirrorGeometry.toPhone(x, y, pw, ph, surfaceW, surfaceH)
+                gestureOnPhone = p != null
+                if (p != null) gesture.down(p.first, p.second, now)
+            }
+            MotionEvent.ACTION_MOVE -> if (gestureOnPhone) {
+                val p = MirrorGeometry.toPhoneClamped(x, y, pw, ph, surfaceW, surfaceH)
+                gesture.move(p.first, p.second)
+            }
+            MotionEvent.ACTION_UP -> if (gestureOnPhone) {
+                gestureOnPhone = false
+                val p = MirrorGeometry.toPhoneClamped(x, y, pw, ph, surfaceW, surfaceH)
+                val stroke = gesture.up(p.first, p.second, now) ?: return
+                if (!MirrorTouchService.dispatch(stroke)) logger.log("car touch not passed on: touch control is off in Accessibility settings")
+            }
+        }
+    }
+
+    /** Car Back while mirroring: the phone's own Back. */
+    fun mirrorBack(): Boolean = mirror != null && MirrorTouchService.back()
+
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 
     fun release() = main.post {
+        mirror?.end()
         presentation?.dismiss()
         presentation = null
         carDisplay?.release()

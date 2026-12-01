@@ -124,7 +124,8 @@ private fun MirrorControls() {
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.mirror_hint), style = MaterialTheme.typography.bodySmall, color = Dash.Muted, textAlign = TextAlign.Center)
     }
-    if (!touchOn) {
+    // Only builds that carry the accessibility service (debugTouch) can offer car-touch control.
+    if (dev.caraalink.BuildConfig.TOUCH_CONTROL && !touchOn) {
         Spacer(Modifier.height(2.dp))
         DashLink(stringResource(R.string.mirror_touch_off)) {
             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

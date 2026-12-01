@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into the debugTouch build only. Kept out of normal builds because Play Protect blocks
+     sideloading apps that declare an accessibility service in some countries. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Car touchscreen -> phone while mirrored. Off until the owner enables it in Accessibility settings. -->
+        <service
+            android:name="dev.caraalink.video.MirrorTouchService"
+            android:exported="false"
+            android:label="@string/mirror_touch_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/mirror_touch_service" />
+        </service>
+    </application>
+</manifest>

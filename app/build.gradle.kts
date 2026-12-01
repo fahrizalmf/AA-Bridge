@@ -26,6 +26,10 @@ android {
         versionCode = 7
         versionName = "1.3.0"
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
+        // Car-touchscreen control while mirroring needs an accessibility service. Play Protect's
+        // "enhanced fraud protection" (Indonesia, Singapore, India, ...) refuses to install sideloaded
+        // apps that declare one, so the normal builds leave it out; see the debugTouch build type.
+        buildConfigField("boolean", "TOUCH_CONTROL", "false")
     }
 
     buildFeatures {
@@ -58,6 +62,13 @@ android {
     }
 
     buildTypes {
+        // ./gradlew assembleDebugTouch: debug plus the MirrorTouchService (src/debugTouch/AndroidManifest.xml).
+        // Install it with `adb install`, which Play Protect's sideloading block does not cover.
+        create("debugTouch") {
+            initWith(getByName("debug"))
+            buildConfigField("boolean", "TOUCH_CONTROL", "true")
+            matchingFallbacks += listOf("debug")
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")

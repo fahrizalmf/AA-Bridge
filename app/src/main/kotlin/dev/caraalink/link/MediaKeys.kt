@@ -37,6 +37,8 @@ class MediaKeys(private val context: Context, private val logger: DiagnosticLogg
     }
 
     fun send(action: MediaAction) {
+        // While Android Auto runs, a head unit's keys belong to it (it skips in whatever app plays in AA).
+        if (dev.caraalink.aa.AaSessionProbe.active?.sendKey(action.androidKeyCode) == true) return
         val am = context.getSystemService(AudioManager::class.java) ?: return
         val t = SystemClock.uptimeMillis()
         am.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, action.androidKeyCode, 0))

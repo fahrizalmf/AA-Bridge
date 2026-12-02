@@ -59,4 +59,19 @@ class AaServiceDiscoveryTest {
         assertEquals(0, widthMargin)
         assertEquals(0, heightMargin)
     }
+
+    @Test
+    fun `the input service offers the steering-wheel media keys next to the touchscreen`() {
+        val response = AaProtobuf.parse(AaServiceDiscovery.build(AaServiceDiscovery.Config()))
+        val inputService = response.filter { it.number == 1 }.map { AaProtobuf.parse(it.bytes!!) }
+            .first { svc -> svc.first { it.number == 1 }.varint == AaServiceDiscovery.CHANNEL_INPUT_SOURCE.toLong() }
+        val input = AaProtobuf.parse(inputService.first { it.number == INPUT_SOURCE_SERVICE_FIELD }.bytes!!)
+
+        assertEquals(AaServiceDiscovery.MEDIA_KEYCODES.map { it.toLong() }, input.filter { it.number == 1 }.map { it.varint })
+        assertEquals(1, input.count { it.number == 2 })
+    }
+
+    private companion object {
+        const val INPUT_SOURCE_SERVICE_FIELD = 4
+    }
 }

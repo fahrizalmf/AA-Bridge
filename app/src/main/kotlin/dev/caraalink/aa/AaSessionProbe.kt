@@ -265,6 +265,31 @@ class AaSessionProbe(
         }
     }
 
+    /**
+     * One press of a head-unit key (steering wheel next/previous/play-pause): `InputReport{timestamp=1,
+     * button_event=4 {button_events=1 (repeated) [{scan_code=1, is_pressed=2, meta=3, long_press=4}]}}`,
+     * a pressed then a released event, as openauto sends them. [keycode] is an Android KEYCODE_MEDIA_*
+     * listed in AaServiceDiscovery.MEDIA_KEYCODES. @return false when no session is established.
+     */
+    fun sendKey(keycode: Int): Boolean {
+        val channel = activeChannel ?: return false
+        touchExecutor.execute {
+            for (down in booleanArrayOf(true, false)) {
+                val button = AaProtobuf.Writer().int(1, keycode).bool(2, down).int(3, 0).bool(4, false).build()
+                val events = AaProtobuf.Writer().message(1, button).build()
+                val report = AaProtobuf.Writer()
+                    .varint(1, System.nanoTime() / 1000) // timestamp (us)
+                    .message(4, events)
+                    .build()
+                runCatching {
+                    channel.sendChannelSpecific(AaServiceDiscovery.CHANNEL_INPUT_SOURCE, AaFraming.MSG_INPUT_REPORT, report)
+                }.onFailure { logger.log("sendKey $keycode failed: $it") }
+            }
+            logger.log("sent key $keycode to Android Auto")
+        }
+        return true
+    }
+
     /** Single-finger convenience overload -- same as `sendTouch(listOf(Triple(x,y,pointerId)), 0, action)`. */
     fun sendTouch(x: Int, y: Int, action: Int, pointerId: Int = 0) {
         sendTouch(listOf(Triple(x, y, pointerId)), 0, action)

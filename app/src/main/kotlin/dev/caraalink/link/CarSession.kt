@@ -39,9 +39,12 @@ class CarSession(
     private val features = CarFeatures(context)
     private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
     private val mediaKeys = MediaKeys(context, logger)
+    /** Steering-wheel buttons that come over Bluetooth while Android Auto is on the car screen. */
+    private val btButtons = BtMediaButtons(context, logger)
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
+        main.post { btButtons.stop() }
         aaWatchdog.removeCallbacksAndMessages(null)
         dev.caraalink.aa.AaSessionProbe.active?.stop()
         display.showStatus(CarScreen.CLOSED)
@@ -125,6 +128,7 @@ class CarSession(
 
     private fun release() {
         released = true
+        main.post { btButtons.stop() }
         aaWatchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()
         pollThread = null
@@ -377,6 +381,7 @@ class CarSession(
         // A restart dismisses the old presentation while staying in AA; only a real exit
         // (showStatus sets mode away from AA first) should stop the probe in onSurface(null).
         val myProbe = dev.caraalink.aa.AaSessionProbe.active
+        if (dev.caraalink.settings.AppSettings.steeringKeysEnabled(context)) main.post { if (!released) btButtons.start() }
         display.showAa(
             videoWidth = config.resolution.width,
             videoHeight = config.resolution.height,

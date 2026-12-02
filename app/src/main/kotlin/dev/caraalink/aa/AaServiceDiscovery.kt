@@ -99,6 +99,9 @@ object AaServiceDiscovery {
     const val CHANNEL_WIFI_PROJECTION = 18
     const val CHANNEL_INPUT_SOURCE = 8
 
+    /** Android KEYCODE_MEDIA_PLAY_PAUSE, _NEXT, _PREVIOUS, _PLAY, _PAUSE -- AA uses Android key codes. */
+    val MEDIA_KEYCODES = intArrayOf(85, 87, 88, 126, 127)
+
     data class Config(
         val resolution: AaResolution = AaResolution.R1920X1080,
         val frameRate: Int = FPS_30,
@@ -300,7 +303,12 @@ object AaServiceDiscovery {
             .int(2, config.touchHeight)
             .build()
 
-        val inputSource = AaProtobuf.Writer()
+        // keycodes_supported (repeated, field 1): the media keys a real head unit's steering wheel sends.
+        // Android Auto answers with INPUT_BINDING_REQUEST, then acts on INPUT_REPORT button events
+        // (AaSessionProbe.sendKey) against whichever media app is playing in Android Auto.
+        val inputSourceWriter = AaProtobuf.Writer()
+        for (keycode in MEDIA_KEYCODES) inputSourceWriter.int(1, keycode)
+        val inputSource = inputSourceWriter
             .message(2, touchscreen)                 // touchscreen (repeated)
             .build()
 

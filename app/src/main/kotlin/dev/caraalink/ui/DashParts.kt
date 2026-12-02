@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,12 +15,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -55,6 +57,10 @@ enum class RingMode { IDLE, SPIN, FULL, ALERT }
 /** The dashboard's soft light behind the ring; its colour follows the status. */
 fun Modifier.dashGlow(glow: Color): Modifier = background(Dash.Background).drawBehind {
     drawRect(Brush.radialGradient(listOf(glow, Dash.Background), center = Offset(size.width / 2, size.height * 0.3f), radius = size.width * 1.1f))
+    // A faint second light low on the screen, under the buttons.
+    drawRect(
+        Brush.radialGradient(listOf(Dash.Cyan.copy(alpha = 0.07f), Color.Transparent), center = Offset(size.width * 0.15f, size.height * 0.95f), radius = size.width * 0.9f),
+    )
 }
 
 /** The status ring: spins while searching, fills and breathes when connected, turns amber when it needs the driver. */
@@ -121,17 +127,59 @@ fun Telltale(icon: Painter, label: String, lamp: Lamp) {
 /** The main action when things are fine: a teal outline that glows. */
 @Composable
 fun GlowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Dash.Teal.copy(alpha = 0.07f))
-            .border(BorderStroke(1.5.dp, Dash.Teal.copy(alpha = 0.85f)), RoundedCornerShape(16.dp))
+            .height(56.dp)
+            .shadow(14.dp, shape, ambientColor = Dash.Teal, spotColor = Dash.Teal)
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(Dash.Teal, Dash.Cyan)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Dash.Teal, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Text(text, color = Color(0xFF032724), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+    }
+}
+
+/** One cell of [StatusCard]. */
+class StatusItem(val icon: Painter, val label: String, val value: String, val lamp: Lamp)
+
+/**
+ * Server, link and car at a glance: one card, three cells, each an icon in a tinted disc with its name
+ * and its state in words ("On", "Cable", "Waiting") coloured like a warning light.
+ */
+@Composable
+fun StatusCard(items: List<StatusItem>, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF15212A), Dash.Tile)))
+            .border(1.dp, Dash.TileBorder, shape)
+            .padding(vertical = 14.dp),
+    ) {
+        items.forEachIndexed { i, item ->
+            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Dash.TileBorder))
+            val color = when (item.lamp) {
+                Lamp.ON -> Dash.Teal
+                Lamp.ALERT -> Dash.Amber
+                Lamp.OFF -> Color(0xFF56656B)
+            }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = if (item.lamp == Lamp.OFF) 0.08f else 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(item.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(item.label.uppercase(), color = Dash.Muted, fontSize = 10.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                Text(item.value, color = if (item.lamp == Lamp.OFF) Dash.Muted else color, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
     }
 }
 
@@ -141,8 +189,9 @@ fun AmberButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     Box(
         modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .height(56.dp)
+            .shadow(14.dp, RoundedCornerShape(18.dp), ambientColor = Dash.Amber, spotColor = Dash.Amber)
+            .clip(RoundedCornerShape(18.dp))
             .background(Brush.horizontalGradient(listOf(Dash.Amber, Dash.Orange)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -181,12 +230,23 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column {
-            Text(stringResource(R.string.app_name).uppercase(), color = Dash.Teal, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-            Byline()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Dash.Teal, Dash.Cyan))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("AA", color = Color(0xFF032724), fontSize = 14.sp, fontWeight = FontWeight.Black)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(stringResource(R.string.app_name), color = Dash.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Byline()
+            }
         }
-        IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings), tint = Dash.Teal)
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Dash.Tile).border(1.dp, Dash.TileBorder, CircleShape)) {
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings), tint = Dash.Teal)
+            }
         }
     }
 }

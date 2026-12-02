@@ -41,10 +41,10 @@ import dev.caraalink.R
 import dev.caraalink.support.SupportAsk
 import dev.caraalink.ui.theme.Dash
 
-/** The ask is Arabic on every phone, so it lays out right to left even on an English phone. */
+/** The ask was Arabic upstream and forced right-to-left; this fork's English text lays out left to right. */
 @Composable
 private fun Rtl(content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, content = content)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
 
 /** The provider's own button look: its color with its logo. */
 @Composable
@@ -71,7 +71,7 @@ fun SupportDialog(onDismiss: () -> Unit, onSupported: () -> Unit) = Dialog(onDis
             Spacer(Modifier.height(14.dp))
             Text(stringResource(R.string.support_popup_body), color = Dash.Text, fontSize = 16.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(22.dp))
-            // Stays open after paying, so the way back lands on «دعمت قبل كده».
+            // Stays open after paying, so the way back lands on "I already did".
             if (egypt) {
                 LogoButton(R.drawable.instapay_wordmark_white, Color(SupportAsk.INSTAPAY_COLOR), R.string.support_instapay) {
                     runCatching { uri.openUri(SupportAsk.INSTAPAY_URL) }

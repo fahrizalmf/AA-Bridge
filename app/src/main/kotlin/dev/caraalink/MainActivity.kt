@@ -32,6 +32,9 @@ import dev.caraalink.ui.theme.AaBridgeTheme
 enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY }
 
 /** The phone app: one Compose activity; also where Android sends the car's USB attach. */
+/** Automatic support pop-ups and banners are off in this fork. */
+private const val ASK_AUTOMATICALLY = false
+
 class MainActivity : ComponentActivity() {
 
     companion object {
@@ -191,11 +194,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val helped = AppSettings.supportHelped(this)
         val supported = AppSettings.supported(this)
-        supportBanner = helped
+        // This fork never asks on its own; support stays one tap away in Settings.
+        supportBanner = false
         val byCar = carLaunchPending
         carLaunchPending = false
         val now = System.currentTimeMillis()
-        if (!byCar && SupportAsk.isDue(helped, supported, AppSettings.supportPopupShownAt(this), now)) {
+        if (ASK_AUTOMATICALLY && !byCar && SupportAsk.isDue(helped, supported, AppSettings.supportPopupShownAt(this), now)) {
             supportPopup = true
             AppSettings.setSupportPopupShownAt(this, now)
         }

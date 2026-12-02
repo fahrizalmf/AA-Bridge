@@ -451,7 +451,7 @@ class CarSession(
         // First point the car display exists; once per session, since every CONFIG_CAPTURE lands here.
         if (!autoLaunchedAa) {
             autoLaunchedAa = true
-            // Re-checked here: wireless reaches this point seconds after the user may have tapped «دعمت قبل كده».
+            // Re-checked here: wireless reaches this point seconds after the user may have tapped "I already did".
             if (showSupportPage && !dev.caraalink.settings.AppSettings.supported(context)) {
                 logger.log("showing the monthly support page before Android Auto")
                 dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())

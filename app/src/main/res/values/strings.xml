@@ -104,20 +104,20 @@
     <string name="link_wireless_short">Wireless</string>
     <string name="link_cable_short">Cable</string>
 
-    <!-- Support ask: Arabic on every phone, so these have no translations. -->
-    <string name="support_if_helped" translatable="false">لو الابلكيشن ساعدك واستفدت بيه</string>
-    <string name="support_popup_body" translatable="false">أنا علي، اللي عامل AA Bridge، وهيفضل مجاني. تقدر تدعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه، أو بأي مبلغ يريحك. ومفيش أي إلزام، ودعوة حلوة منك تفرق معايا زيها زي أي مبلغ.</string>
-    <string name="support_action" translatable="false">ادعم AA Bridge</string>
-    <string name="support_not_now" translatable="false">مش دلوقتي</string>
-    <string name="support_already" translatable="false">دعمت قبل كده</string>
-    <string name="support_thanks" translatable="false">شكرًا إنك دعمت AA Bridge.</string>
-    <string name="support_banner" translatable="false">لو الابلكيشن ساعدك، ادعمه بتمن فنجان قهوة</string>
-    <string name="support_instapay" translatable="false">InstaPay (داخل مصر)</string>
-    <string name="support_paypal" translatable="false">PayPal (خارج مصر)</string>
-    <string name="support_not_in_egypt" translatable="false">مش في مصر؟</string>
-    <string name="support_in_egypt" translatable="false">في مصر؟</string>
-    <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
-    <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
+    <!-- Support for the original developer (Ali). English in this fork; shown only from Settings. -->
+    <string name="support_if_helped" translatable="false">Did AA Bridge help you?</string>
+    <string name="support_popup_body" translatable="false">AA Bridge is made by Ali and stays free. If you want to thank him, you can buy him a coffee with any amount you like. No obligation at all.</string>
+    <string name="support_action" translatable="false">Support the original developer</string>
+    <string name="support_not_now" translatable="false">Not now</string>
+    <string name="support_already" translatable="false">I already did</string>
+    <string name="support_thanks" translatable="false">Thank you for supporting AA Bridge.</string>
+    <string name="support_banner" translatable="false">If AA Bridge helped you, buy its developer a coffee</string>
+    <string name="support_instapay" translatable="false">InstaPay (Egypt)</string>
+    <string name="support_paypal" translatable="false">PayPal</string>
+    <string name="support_not_in_egypt" translatable="false">Not in Egypt?</string>
+    <string name="support_in_egypt" translatable="false">In Egypt?</string>
+    <string name="car_support_line" translatable="false">Buy the developer a coffee</string>
+    <string name="car_support_open_aa" translatable="false">Open Android Auto</string>
     <!-- Phone screen mirroring (YouTube and other apps Android Auto blocks) -->
     <string name="mirror_start">Show phone screen on car</string>
     <string name="mirror_stop">Stop showing phone screen</string>
@@ -132,4 +132,9 @@
     <string name="home_connect_hotspot">Connect via phone hotspot</string>
     <string name="home_connect_hotspot_hint">For head units that join this phone\'s hotspot: turn the hotspot on and connect the head unit to it first</string>
     <string name="hotspot_car_name">Head unit (hotspot)</string>
+    <!-- Home status card -->
+    <string name="status_on">On</string>
+    <string name="status_off">Off</string>
+    <string name="status_waiting">Waiting</string>
+    <string name="status_connected">Connected</string>
 </resources>

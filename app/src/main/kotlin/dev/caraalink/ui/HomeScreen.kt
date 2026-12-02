@@ -244,26 +244,37 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             Spacer(Modifier.height(24.dp))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)) {
-                Telltale(painterResource(R.drawable.ic_server), stringResource(R.string.tile_server), if (serverRunning) Lamp.ON else Lamp.ALERT)
-                val cable = carConnected && connection.link == CarLink.CABLE
-                Telltale(
-                    painterResource(if (cable) R.drawable.ic_usb else R.drawable.ic_wifi),
-                    stringResource(
+            val cable = carConnected && connection.link == CarLink.CABLE
+            StatusCard(
+                listOf(
+                    StatusItem(
+                        painterResource(R.drawable.ic_server), stringResource(R.string.tile_server),
+                        stringResource(if (serverRunning) R.string.status_on else R.string.status_off),
+                        if (serverRunning) Lamp.ON else Lamp.ALERT,
+                    ),
+                    StatusItem(
+                        painterResource(if (cable) R.drawable.ic_usb else R.drawable.ic_wifi), stringResource(R.string.tile_link),
+                        stringResource(
+                            when {
+                                cable -> R.string.link_cable_short
+                                carConnected -> R.string.link_wireless_short
+                                state == HomeState.WIFI_OFF -> R.string.ring_wifi_off
+                                else -> R.string.status_waiting
+                            },
+                        ),
                         when {
-                            !carConnected -> R.string.tile_link
-                            cable -> R.string.link_cable_short
-                            else -> R.string.link_wireless_short
+                            carConnected -> Lamp.ON
+                            state == HomeState.WIFI_OFF -> Lamp.ALERT
+                            else -> Lamp.OFF
                         },
                     ),
-                    when {
-                        carConnected -> Lamp.ON
-                        state == HomeState.WIFI_OFF -> Lamp.ALERT
-                        else -> Lamp.OFF
-                    },
-                )
-                Telltale(painterResource(R.drawable.ic_car), stringResource(R.string.tile_car), if (carConnected) Lamp.ON else Lamp.OFF)
-            }
+                    StatusItem(
+                        painterResource(R.drawable.ic_car), stringResource(R.string.tile_car),
+                        stringResource(if (carConnected) R.string.status_connected else R.string.status_waiting),
+                        if (carConnected) Lamp.ON else Lamp.OFF,
+                    ),
+                ),
+            )
             Spacer(Modifier.height(16.dp))
             HomeActions(state, connection, onOpenNearby)
             SendLogsLink()

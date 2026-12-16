@@ -74,6 +74,8 @@ interface MirrorHost {
     fun onStartVideo(): Boolean
     fun onTouch(action: Int, x: Int, y: Int)
     fun onKey(key: Int)
+    /** Anything else the car sent that could be a steering-wheel button (see ButtonIds). */
+    fun onCarSignal(id: String) {}
     fun onDataStreamOpen(stream: MirrorStream)
     fun onDataStreamClosed(stream: MirrorStream)
     fun onFrameRequested(stream: MirrorStream)
@@ -166,11 +168,18 @@ class MirrorControlChannel(
                         logger.logBytes("MIRROR key event", body, body.size)
                         host.onKey(key)
                     }
-                    // Not seen in captures yet; a steering-wheel button might arrive this way, so keep it visible.
-                    else -> if (otherEvents++ < OTHER_EVENTS_LOGGED) logger.logBytes("MIRROR screen event type $evType", body, body.size)
+                    // Not seen in captures yet; a steering-wheel button might arrive this way, so keep it visible
+                    // and let the owner teach it.
+                    else -> {
+                        if (otherEvents++ < OTHER_EVENTS_LOGGED) logger.logBytes("MIRROR screen event type $evType", body, body.size)
+                        host.onCarSignal(ButtonIds.event(evType, key))
+                    }
                 }
             }
-            else -> stream.write(req(RLY_UN_SUPPORT, null))
+            else -> {
+                host.onCarSignal(ButtonIds.ctrl(type, body))
+                stream.write(req(RLY_UN_SUPPORT, null))
+            }
         }
     }
 

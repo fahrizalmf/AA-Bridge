@@ -449,6 +449,9 @@ class UsbLinkForegroundService : Service() {
         }
         startWirelessSession(fresh = true)
         startHotspotFinder()
+        lanMissing = 0
+        handler.removeCallbacks(lanWatch)
+        handler.postDelayed(lanWatch, 60_000)
         // Bounded either way, so opening the app at home doesn't search all day: longer with auto-reconnect.
         val searchMs = if (AppSettings.autoReconnect(this)) LAN_SEARCH_MS else HOTSPOT_SEARCH_MS
         hotspotDeadline = android.os.SystemClock.elapsedRealtime() + searchMs
@@ -577,7 +580,9 @@ class UsbLinkForegroundService : Service() {
                 // Looked up again each time: right after the group forms our own address may not be assigned yet.
                 val bind = WirelessLink.p2pAddress(host) ?: local
                 wirelessLog.log("hello as $label to $host:${CarHello.PORT} from ${bind?.hostAddress ?: "any interface"}")
-                val answered = CarHello.send(host, bind, pkg)
+                // Reconnecting: a few quick tries, then the finder takes over and tries again as soon as the
+                // head unit answers on its hello port, instead of sitting ~40 s on one dead attempt.
+                val answered = CarHello.send(host, bind, pkg, attempts = if (reconnectUntil > 0L) 3 else 10)
                 val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
                 while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
                 if (SocketTransport.accepted > before) {
@@ -598,12 +603,7 @@ class UsbLinkForegroundService : Service() {
             val now = android.os.SystemClock.elapsedRealtime()
             carHost = null
             if (wirelessStreamed) {
-                if (reconnectUntil == 0L) {
-                    val window = if (AppSettings.autoReconnect(this)) LAN_RECONNECT_WINDOW_MS else RECONNECT_WINDOW_MS
-                    reconnectUntil = now + window
-                    ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.RECONNECTING) }
-                    armWirelessTimeout(window) { endWireless(WirelessPhase.IDLE) }
-                }
+                if (reconnectUntil == 0L) armLanReconnect()
             } else {
                 // Found but never connected back: keep trying only until the overall search time is up.
                 val left = hotspotDeadline - now
@@ -651,9 +651,44 @@ class UsbLinkForegroundService : Service() {
         session = null
         if (stopping || (wirelessLink == null && !isHotspot)) return
         wirelessLog.log("wireless session ended: $reason")
-        val host = carHost ?: return
+        // Hotspot/same Wi-Fi after a drive was going: reconnect on our own, no Wi-Fi toggling on the car.
+        if (isHotspot && wirelessStreamed && reconnectUntil == 0L) armLanReconnect()
+        val host = carHost
         startWirelessSession()
+        if (host == null) {
+            if (isHotspot) startHotspotFinder()
+            return
+        }
         sendHello(host.first, host.second)
+    }
+
+    /**
+     * After a drop on hotspot/same Wi-Fi: with auto-reconnect on, keep trying for as long as the phone's
+     * hotspot (or Wi-Fi) is there, up to a few hours; [lanWatch] ends it once that network is gone.
+     */
+    private fun armLanReconnect() {
+        val window = if (AppSettings.autoReconnect(this)) LAN_RECONNECT_MAX_MS else RECONNECT_WINDOW_MS
+        reconnectUntil = android.os.SystemClock.elapsedRealtime() + window
+        wirelessLog.log("reconnecting to the head unit (for up to ${window / 60_000} min while the network is up)")
+        ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.RECONNECTING) }
+        armWirelessTimeout(window) { endWireless(WirelessPhase.IDLE) }
+    }
+
+    private var lanMissing = 0
+
+    /** Once a minute: no hotspot/Wi-Fi address twice in a row means the car is gone for now; stop searching. */
+    private val lanWatch = object : Runnable {
+        override fun run() {
+            if (stopping || !isHotspot) return
+            if (HotspotFinder.hasLocalNetwork(lanMode == AppSettings.LanMode.SAME_WIFI)) {
+                lanMissing = 0
+            } else if (++lanMissing >= 2 && carHost == null) {
+                wirelessLog.log("no ${if (lanMode == AppSettings.LanMode.SAME_WIFI) "Wi-Fi" else "hotspot"} for 2 minutes -- stopping the search")
+                endWireless(WirelessPhase.IDLE)
+                return
+            }
+            handler.postDelayed(this, 60_000)
+        }
     }
 
     private fun endWireless(phase: WirelessPhase) {
@@ -665,6 +700,7 @@ class UsbLinkForegroundService : Service() {
 
     private fun closeWireless(disconnect: Boolean) {
         cancelWirelessTimeout()
+        handler.removeCallbacks(lanWatch)
         releaseWifiLock()
         hotspotFinder?.stop()
         hotspotFinder = null
@@ -873,7 +909,8 @@ class UsbLinkForegroundService : Service() {
         const val HOTSPOT_ADDRESS = "hotspot"
         private const val HOTSPOT_SEARCH_MS = 120_000L
         /** After a drop on hotspot/same Wi-Fi: long enough for a tunnel or a head unit reboot, not a parked car all night. */
-        private const val LAN_RECONNECT_WINDOW_MS = 10 * 60_000L
+        /** Auto-reconnect on hotspot/same Wi-Fi: until the network goes away, at most this long. */
+        private const val LAN_RECONNECT_MAX_MS = 3 * 60 * 60_000L
         /** First search with auto-reconnect on: time to start the car and let the head unit boot and join. */
         private const val LAN_SEARCH_MS = 5 * 60_000L
         const val EXTRA_LAN_MODE = "lan_mode"

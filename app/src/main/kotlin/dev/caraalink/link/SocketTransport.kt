@@ -72,6 +72,7 @@ class SocketTransport(
             // bigger send buffer rides out short Wi-Fi stalls instead of blocking the video encoder.
             runCatching { socket.keepAlive = true }
             runCatching { socket.sendBufferSize = SEND_BUFFER_BYTES }
+            tuneForQuickDeathNotice(socket)
             val handler = handlerFor("tcp:$port")
             logger.log("car connected to tcp:$port from ${socket.remoteSocketAddress}")
             accepted++
@@ -143,6 +144,9 @@ class SocketTransport(
             if (closed) return
             closed = true
             writer.interrupt()
+            // RST instead of FIN: the head unit learns at once that this session is over, instead of
+            // waiting on a connection that will never send again (it then needs its Wi-Fi switched off and on).
+            runCatching { socket.setSoLinger(true, 0) }
             runCatching { socket.close() }
         }
     }
@@ -160,6 +164,31 @@ class SocketTransport(
          * Hotspot mode: the head unit joined the phone's own hotspot, so it reaches us on the hotspot
          * interface, not Wi-Fi Direct. Only that address of ours, or the head unit we found, is let in.
          */
+        /**
+         * Linux keeps a dead TCP connection "open" for up to ~15 minutes while it retries, so a Wi-Fi drop
+         * went unnoticed and nothing reconnected. Keepalive probes after 4 s of silence (every 2 s, 3 tries)
+         * and a 12 s limit on unacknowledged video make a dead link fail within seconds.
+         */
+        private fun tuneForQuickDeathNotice(socket: Socket) {
+            val pfd = runCatching { android.os.ParcelFileDescriptor.fromSocket(socket) }.getOrNull() ?: return
+            try {
+                val fd = pfd.fileDescriptor
+                val tcp = android.system.OsConstants.IPPROTO_TCP
+                runCatching { android.system.Os.setsockoptInt(fd, tcp, TCP_KEEPIDLE, 4) }
+                runCatching { android.system.Os.setsockoptInt(fd, tcp, TCP_KEEPINTVL, 2) }
+                runCatching { android.system.Os.setsockoptInt(fd, tcp, TCP_KEEPCNT, 3) }
+                runCatching { android.system.Os.setsockoptInt(fd, tcp, TCP_USER_TIMEOUT, 12_000) }
+            } finally {
+                runCatching { pfd.close() }
+            }
+        }
+
+        // Linux values (netinet/tcp.h); not all are exposed by OsConstants on every Android version.
+        private const val TCP_KEEPIDLE = 4
+        private const val TCP_KEEPINTVL = 5
+        private const val TCP_KEEPCNT = 6
+        private const val TCP_USER_TIMEOUT = 18
+
         /** About half a second of 8 Mbit/s video. */
         private const val SEND_BUFFER_BYTES = 512 * 1024
 

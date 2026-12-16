@@ -95,29 +95,43 @@
             android:defaultValue="true" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="Car screen">
+        <EditTextPreference
+            android:key="car_greeting_name"
+            android:title="Name in the greeting"
+            android:dialogTitle="Name in the car's greeting"
+            android:defaultValue="Fahrizal"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="Steering wheel buttons">
         <SwitchPreferenceCompat
             android:key="car_keys_media"
             android:title="Next / previous track from the car"
-            android:summary="Car buttons skip tracks in the music app playing on this phone"
+            android:summary="Steering-wheel next/previous change the radio station, the YouTube video on the car, or the track in Android Auto / the phone's music app"
             android:defaultValue="true" />
         <Preference
             android:key="car_keys_learn"
             android:title="Teach the car's buttons"
-            android:summary="If next/previous do nothing, connect to the car, tap here, and press the button on the steering wheel" />
+            android:summary="If next/previous do nothing, connect to the car, tap here, and press the steering-wheel button twice" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Wireless">
         <SwitchPreferenceCompat
             android:key="wireless_auto_reconnect"
             android:title="Reconnect wireless automatically"
-            android:summary="After a drop, keep looking for the head unit for up to 10 minutes"
+            android:summary="After a drop, keep looking for the head unit while the phone's hotspot is on"
             android:defaultValue="true" />
         <SwitchPreferenceCompat
             android:key="wireless_auto_connect"
             android:title="Connect when the app opens"
             android:summary="Opening AA Bridge connects the way it last did over hotspot or same Wi-Fi"
             android:defaultValue="true" />
+        <SwitchPreferenceCompat
+            android:key="open_aa_on_connect"
+            android:title="Open Android Auto on connect"
+            android:summary="Off: the car shows the Home screen first; tap Android Auto there to open it"
+            android:defaultValue="false" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Connection">

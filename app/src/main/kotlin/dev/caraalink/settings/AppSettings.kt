@@ -201,12 +201,28 @@ object AppSettings {
     /** Opening the app starts the last hotspot/same-Wi-Fi connection on its own. */
     fun autoConnectOnOpen(context: Context): Boolean = prefs(context).getBoolean("wireless_auto_connect", true)
 
-    /** Steering-wheel codes the owner taught in Settings, code -> action. */
-    fun learnedCarKeys(context: Context): Map<Int, MediaAction> =
-        CarKeys.decode(prefs(context).getString("car_keys_learned", null))
+    /** The owner's own name for the car, shown on the phone's Home instead of what the head unit reports. */
+    fun carDisplayName(context: Context): String? = prefs(context).getString("car_display_name", null)?.takeIf { it.isNotBlank() }
 
-    fun setLearnedCarKeys(context: Context, map: Map<Int, MediaAction>) =
-        prefs(context).edit().putString("car_keys_learned", CarKeys.encode(map)).apply()
+    fun setCarDisplayName(context: Context, name: String?) =
+        prefs(context).edit().putString("car_display_name", name?.trim()?.takeIf { it.isNotEmpty() }).apply()
+
+    /** Off: a car that connects shows AA Bridge's own Home first; Android Auto opens from its icon. */
+    fun openAaOnConnect(context: Context): Boolean = prefs(context).getBoolean("open_aa_on_connect", false)
+
+    /** Who the car's Home greets ("Selamat pagi, Fahrizal"); empty for no name. */
+    fun greetingName(context: Context): String = prefs(context).getString("car_greeting_name", "Fahrizal").orEmpty().trim()
+
+    /** Steering-wheel buttons the owner taught in Settings, signal id (ButtonIds) -> action. */
+    fun learnedButtons(context: Context): Map<String, dev.caraalink.link.MediaAction> {
+        val p = prefs(context)
+        p.getString("car_buttons_learned", null)?.let { return dev.caraalink.link.ButtonIds.decode(it) }
+        // Taught before signals had ids: those were all CarbitLink key codes.
+        return CarKeys.decode(p.getString("car_keys_learned", null)).mapKeys { dev.caraalink.link.ButtonIds.key(it.key) }
+    }
+
+    fun setLearnedButtons(context: Context, map: Map<String, dev.caraalink.link.MediaAction>) =
+        prefs(context).edit().putString("car_buttons_learned", dev.caraalink.link.ButtonIds.encode(map)).apply()
 
     fun steeringKeysEnabled(context: Context): Boolean =
         prefs(context).getBoolean("car_keys_media", true)

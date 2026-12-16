@@ -247,6 +247,16 @@ class CarDisplay(
     private fun mirrorTouch(m: PhoneMirror, action: Int, x: Float, y: Float) {
         val (pw, ph) = m.phoneSize()
         val now = SystemClock.uptimeMillis()
+        // Without touch control the car can't steer the phone, so two quick taps take the car back to Home.
+        if (action == MotionEvent.ACTION_UP && !MirrorTouchService.isEnabled(context)) {
+            if (now - lastTapAt < DOUBLE_TAP_MS) {
+                lastTapAt = 0L
+                logger.log("double tap on the car -- leaving the phone screen")
+                m.end()
+                return
+            }
+            lastTapAt = now
+        }
         when (action) {
             MotionEvent.ACTION_DOWN -> {
                 val p = MirrorGeometry.toPhone(x, y, pw, ph, surfaceW, surfaceH)
@@ -266,6 +276,8 @@ class CarDisplay(
         }
     }
 
+    private var lastTapAt = 0L
+
     /** Car Back while mirroring: the phone's own Back. */
     fun mirrorBack(): Boolean = mirror != null && MirrorTouchService.back()
 
@@ -280,3 +292,6 @@ class CarDisplay(
         carDisplay = null
     }
 }
+
+/** Two taps on the car within this many ms. */
+private const val DOUBLE_TAP_MS = 450L

@@ -53,23 +53,4 @@ class CarKeysTest {
         assertTrue(d.accept(1047, 1_500))
         assertTrue(d.accept(1048, 1_510))
     }
-
-    @Test
-    fun learnerBindsTheNextKeyOnlyOnce() {
-        CarKeyLearner.cancel()
-        assertNull(CarKeyLearner.offer(1047, 0))
-        CarKeyLearner.start(MediaAction.NEXT, nowMs = 1_000, timeoutMs = 5_000)
-        assertTrue(CarKeyLearner.isLearning(1_001))
-        assertNull("Home is refused", CarKeyLearner.offer(CarKeys.KEY_HOME, 1_100))
-        assertEquals(CarKeyLearner.Learned(1047, MediaAction.NEXT), CarKeyLearner.offer(1047, 1_200))
-        assertNull(CarKeyLearner.offer(1048, 1_300))
-        assertEquals(1048 to 1_300L, CarKeyLearner.lastKey)
-    }
-
-    @Test
-    fun learnerExpires() {
-        CarKeyLearner.start(MediaAction.PREVIOUS, nowMs = 0, timeoutMs = 100)
-        assertNull(CarKeyLearner.offer(1048, 200))
-        assertFalse(CarKeyLearner.isLearning(201))
-    }
 }

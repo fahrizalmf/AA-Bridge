@@ -52,6 +52,17 @@ object CarUi {
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics,
     ).toInt()
 
+    /**
+     * The car screen in dp. CarDisplay picks the density from the height, so it is about 540 dp tall
+     * whatever the head unit's resolution; the width depends on its shape (16:9 about 960 dp, wide ones more).
+     */
+    fun screenWidthDp(context: Context): Int = context.resources.displayMetrics.let { (it.widthPixels / it.density).toInt() }
+
+    fun screenHeightDp(context: Context): Int = context.resources.displayMetrics.let { (it.heightPixels / it.density).toInt() }
+
+    /** Width of the rail down the left. */
+    const val RAIL_DP = 88
+
     fun rounded(color: Int, radiusPx: Int, stroke: Int? = null, strokePx: Int = 0) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = radiusPx.toFloat()
@@ -90,7 +101,7 @@ object CarUi {
     fun button(context: Context, label: CharSequence, primary: Boolean = false, icon: Int? = null, onClick: () -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        setPadding(dp(context, 22), dp(context, 12), dp(context, 22), dp(context, 12))
+        setPadding(dp(context, 18), dp(context, 10), dp(context, 18), dp(context, 10))
         background = if (primary) rounded(ACCENT, dp(context, 40)) else glass(context, 40)
         isClickable = true
         setOnClickListener { onClick() }
@@ -99,11 +110,11 @@ object CarUi {
             setImageResource(icon)
             imageTintList = ColorStateList.valueOf(fg)
         }, LinearLayout.LayoutParams(dp(context, 24), dp(context, 24)).apply { if (label.isNotEmpty()) rightMargin = dp(context, 10) })
-        if (label.isNotEmpty()) addView(text(context, label, 19f, fg, bold = true))
+        if (label.isNotEmpty()) addView(text(context, label, 17f, fg, bold = true))
     }
 
     /** An app on the home screen: a big round gradient icon with its name under it, Android Auto style. */
-    fun appIcon(context: Context, icon: Int, colors: IntArray, label: CharSequence, onClick: () -> Unit): View = LinearLayout(context).apply {
+    fun appIcon(context: Context, icon: Int, colors: IntArray, label: CharSequence, sizeDp: Int = 88, onClick: () -> Unit): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         isClickable = true
@@ -113,10 +124,10 @@ object CarUi {
             addView(ImageView(context).apply {
                 setImageResource(icon)
                 imageTintList = ColorStateList.valueOf(Color.WHITE)
-            }, FrameLayout.LayoutParams(dp(context, 52), dp(context, 52), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(dp(context, 112), dp(context, 112)))
-        addView(text(context, label, 18f, TEXT).apply { gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 14) })
+            }, FrameLayout.LayoutParams(dp(context, sizeDp * 45 / 100), dp(context, sizeDp * 45 / 100), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(context, sizeDp), dp(context, sizeDp)))
+        addView(text(context, label, 15f, TEXT).apply { gravity = Gravity.CENTER; maxLines = 1 },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 10) })
     }
 
     /** Launcher tile used on the waiting screens: same round icon, plus a line of detail. */
@@ -124,8 +135,8 @@ object CarUi {
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(context, 20), dp(context, 20), dp(context, 20), dp(context, 20))
-            background = glass(context, 28)
+            setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16))
+            background = glass(context, 24)
             isClickable = true
             setOnClickListener { onClick() }
             addView(FrameLayout(context).apply {
@@ -133,11 +144,11 @@ object CarUi {
                 addView(ImageView(context).apply {
                     setImageResource(icon)
                     imageTintList = ColorStateList.valueOf(Color.WHITE)
-                }, FrameLayout.LayoutParams(dp(context, 40), dp(context, 40), Gravity.CENTER))
-            }, LinearLayout.LayoutParams(dp(context, 84), dp(context, 84)))
-            addView(text(context, title, 22f, TEXT, bold = true).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 14) })
-            addView(text(context, subtitle, 15f, MUTED).apply { gravity = Gravity.CENTER; maxLines = 2 },
+                }, FrameLayout.LayoutParams(dp(context, 32), dp(context, 32), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(dp(context, 68), dp(context, 68)))
+            addView(text(context, title, 18f, TEXT, bold = true).apply { gravity = Gravity.CENTER; maxLines = 1 },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 10) })
+            addView(text(context, subtitle, 13f, MUTED).apply { gravity = Gravity.CENTER; maxLines = 2 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 6) })
         }
 
@@ -157,7 +168,7 @@ object CarUi {
     ): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, dp(context, 20), 0, dp(context, 20))
+        setPadding(0, dp(context, 16), 0, dp(context, 16))
         setBackgroundColor(Color.parseColor("#59000000"))
         addView(clock(context))
         for ((which, icon, action) in listOf(
@@ -169,14 +180,14 @@ object CarUi {
             if (action == null) continue
             val on = which == current
             addView(
-                iconButton(context, icon, 68, if (on) circle(GLASS_STRONG) else null, if (on) ACCENT else TEXT, 32) { action() },
-                LinearLayout.LayoutParams(dp(context, 68), dp(context, 68)).apply { topMargin = dp(context, 18) },
+                iconButton(context, icon, 56, if (on) circle(GLASS_STRONG) else null, if (on) ACCENT else TEXT, 28) { action() },
+                LinearLayout.LayoutParams(dp(context, 56), dp(context, 56)).apply { topMargin = dp(context, 14) },
             )
         }
     }
 
     /** HH:mm, refreshed while on screen. */
-    private fun clock(context: Context): TextView = text(context, "", 24f, TEXT, bold = true).apply {
+    private fun clock(context: Context): TextView = text(context, "", 20f, TEXT, bold = true).apply {
         gravity = Gravity.CENTER
         val main = Handler(Looper.getMainLooper())
         val format = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -198,7 +209,7 @@ object CarUi {
         if (backdrop != null) addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(rail, LinearLayout.LayoutParams(dp(context, 112), ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(rail, LinearLayout.LayoutParams(dp(context, RAIL_DP), ViewGroup.LayoutParams.MATCH_PARENT))
             addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }

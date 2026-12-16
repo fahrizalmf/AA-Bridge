@@ -96,7 +96,7 @@ object CarPhoto {
  * stage whose light follows the connection, with the status as a pill in the corner.
  */
 @Composable
-fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
+fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier, onRename: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
@@ -122,7 +122,7 @@ fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 9f)
+            .aspectRatio(2f)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFFE4EDF0), Color(0xFFF4F7F8))))
             .border(1.dp, if (mode == RingMode.IDLE) Dash.TileBorder else accent.copy(alpha = 0.45f), shape),
@@ -135,7 +135,7 @@ fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
         } else {
             // Stage: a soft floor glow under the car in the status colour.
             Canvas(Modifier.fillMaxSize()) {
-                val floorY = size.height * 0.84f
+                val floorY = size.height * 0.9f
                 val glow = when (mode) {
                     RingMode.IDLE -> 0.12f
                     RingMode.SPIN -> 0.22f
@@ -146,14 +146,13 @@ fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
                     topLeft = Offset(size.width * 0.02f, floorY - size.height * 0.09f),
                     size = Size(size.width * 0.96f, size.height * 0.18f),
                 )
-                drawLine(accent.copy(alpha = 0.25f), Offset(size.width * 0.08f, floorY), Offset(size.width * 0.92f, floorY), strokeWidth = 1.dp.toPx())
             }
             Image(
                 painterResource(R.drawable.hero_mpv),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 alpha = if (mode == RingMode.IDLE) 0.8f else 1f,
-                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(start = 18.dp, end = 18.dp, bottom = 6.dp, top = 40.dp),
             )
         }
 
@@ -167,6 +166,10 @@ fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.hero_change_photo), tint = Dash.Text, modifier = Modifier.size(18.dp))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (onRename != null) DropdownMenuItem(text = { Text(stringResource(R.string.hero_rename)) }, onClick = {
+                    menu = false
+                    onRename()
+                })
                 DropdownMenuItem(text = { Text(stringResource(R.string.hero_change_photo)) }, onClick = {
                     menu = false
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

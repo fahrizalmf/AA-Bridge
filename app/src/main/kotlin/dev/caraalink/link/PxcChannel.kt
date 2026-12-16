@@ -19,6 +19,8 @@ class PxcChannel(
     private val onClientInfo: (JSONObject) -> Unit,
     /** Body for the reply to a car request, or null for an empty ack. */
     private val replyBody: (cmd: Int) -> ByteArray? = { null },
+    /** Every other car message, for steering-wheel buttons that come over EasyConnection's own channel. */
+    private val onSignal: (id: String) -> Unit = {},
 ) : AdbTransport.StreamHandler {
 
     private val buffers = HashMap<Int, ByteArray>()
@@ -104,6 +106,7 @@ class PxcChannel(
         }
         if (cmd != HEARTBEAT && cmd != 0x10750 && cmd != 0x10430) {
             logger.log("PXC C2P 0x${hex(cmd)} len=${body.size}" + preview(body))
+            if (cmd != CLIENT_INFO) onSignal(ButtonIds.pxc(cmd, body))
         }
         when {
             cmd == CLIENT_INFO -> {

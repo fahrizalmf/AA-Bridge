@@ -17,8 +17,8 @@ import android.view.KeyEvent
 import dev.caraalink.diagnostics.DiagnosticLogger
 
 /**
- * Steering-wheel buttons that arrive over Bluetooth (AVRCP), handed to Android Auto the way a real
- * head unit sends them (AaSessionProbe.sendKey).
+ * Steering-wheel buttons that arrive over Bluetooth (AVRCP), passed to CarButtons (which sends them to
+ * YouTube on the car, the radio, Android Auto or the phone's music, see CarMedia).
  *
  * Seen on a factory Suzuki unit: next/previous work over plain Bluetooth, but not while AA Bridge is
  * connected. With Android Auto projecting, the Bluetooth button can end up at a media session that
@@ -28,7 +28,8 @@ import dev.caraalink.diagnostics.DiagnosticLogger
  * another player starts. Every button that reaches the phone is logged, so a log also shows whether
  * the head unit sends any at all.
  *
- * Only while Android Auto is on the car screen: in mirror mode the phone's own apps get the buttons.
+ * Runs while Android Auto or the car's YouTube player is on screen, and while a button is being taught;
+ * otherwise the phone's own music app gets the buttons directly.
  * Main thread only.
  */
 class BtMediaButtons(private val context: Context, private val logger: DiagnosticLogger) {
@@ -94,13 +95,11 @@ class BtMediaButtons(private val context: Context, private val logger: Diagnosti
         logger.log("steering wheel: stopped listening for Bluetooth media buttons")
     }
 
+    /** Taught or default buttons decide; CarMedia sends it to YouTube, the radio, Android Auto or the phone. */
     private fun forward(raw: Int, how: String) {
-        val keycode = toAaKey(raw) ?: run {
-            logger.log("steering wheel: $how ${KeyEvent.keyCodeToString(raw)} has no Android Auto equivalent")
-            return
+        if (!CarButtons.signal(context, ButtonIds.bt(raw), logger)) {
+            logger.log("steering wheel: $how ${KeyEvent.keyCodeToString(raw)} has no action")
         }
-        val sent = dev.caraalink.aa.AaSessionProbe.active?.sendKey(keycode) ?: false
-        logger.log("steering wheel: $how -> ${KeyEvent.keyCodeToString(keycode)} ${if (sent) "sent to Android Auto" else "dropped: Android Auto not running"}")
     }
 
     /** Plays a moment of silence so Android routes media buttons to this session (see class comment). */
@@ -134,17 +133,6 @@ class BtMediaButtons(private val context: Context, private val logger: Diagnosti
     }
 
     private companion object {
-        /** Onto the key codes AaServiceDiscovery.MEDIA_KEYCODES offers Android Auto. */
-        fun toAaKey(keycode: Int): Int? = when (keycode) {
-            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_PLAY,
-            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> keycode
-            KeyEvent.KEYCODE_HEADSETHOOK -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_MEDIA_NEXT
-            KeyEvent.KEYCODE_MEDIA_REWIND -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-            KeyEvent.KEYCODE_MEDIA_STOP -> KeyEvent.KEYCODE_MEDIA_PAUSE
-            else -> null
-        }
-
         const val SILENCE_MS = 250L
         /** Our own track's start/stop callbacks arrive a little after it ends. */
         const val SELF_ECHO_MS = 1_500L

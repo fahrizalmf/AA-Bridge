@@ -38,7 +38,6 @@ class CarSession(
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
     private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() }, onOpenApp = { openCarApp(it) })
-    private val mediaKeys = MediaKeys(context, logger)
     /** Steering-wheel buttons that come over Bluetooth while Android Auto is on the car screen. */
     private val btButtons = BtMediaButtons(context, logger)
 
@@ -64,7 +63,7 @@ class CarSession(
 
     fun stopMirror() = display.stopMirror()
 
-    /** YouTube or Radio on the car screen (launcher tile, or the phone's Home buttons). Android Auto closes first. */
+    /** YouTube or Radio on the car screen (car Home, or the phone's Home buttons). Android Auto closes first. */
     fun openCarApp(app: CarDisplay.Mode) {
         if (released) return
         logger.log("car app: $app")
@@ -110,7 +109,7 @@ class CarSession(
     }
 
     private fun channels(): (String) -> AdbTransport.StreamHandler? {
-        val pxc = PxcChannel(logger, { info -> onClientInfo(info) }, features::replyBody).also { this.pxc = it }
+        val pxc = PxcChannel(logger, { info -> onClientInfo(info) }, features::replyBody) { id -> onCarSignal(id) }.also { this.pxc = it }
         val ctrl = MirrorControlChannel(logger, this, context)
         val data = MirrorDataChannel(logger, this)
         return { service ->
@@ -469,8 +468,12 @@ class CarSession(
                 logger.log("showing the monthly support page before Android Auto")
                 dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())
                 display.showStatus(CarScreen.SUPPORT)
-            } else {
+            } else if (dev.caraalink.settings.AppSettings.openAaOnConnect(context)) {
                 openAndroidAuto()
+            } else {
+                // The car's own Home first (Android Auto, YouTube, Radio); Android Auto opens from its icon.
+                logger.log("connected -- showing the car Home")
+                display.showStatus(CarScreen.CLOSED)
             }
         }
     }
@@ -494,8 +497,6 @@ class CarSession(
     override fun onKey(key: Int) {
         logger.log("car key $key")
         if (CarKeys.isReserved(key)) {
-            // A Settings "learn" request still sees it, so the owner is told this button can't be used.
-            CarKeyLearner.offer(key, android.os.SystemClock.elapsedRealtime())
             if (display.mode == CarDisplay.Mode.YOUTUBE || display.mode == CarDisplay.Mode.RADIO) {
                 if (key == CarKeys.KEY_HOME) display.closeApp() else display.appBack()
                 return
@@ -508,8 +509,12 @@ class CarSession(
             closeAa()
             return
         }
-        // Steering-wheel next/previous: unknown codes stay logged so they can be learned in Settings.
-        if (!mediaKeys.onCarKey(key)) logger.log("car key $key has no action (learn it in Settings > Steering wheel buttons)")
+        // Steering-wheel next/previous: unknown codes stay logged so they can be taught in Settings.
+        if (!CarButtons.signal(context, ButtonIds.key(key), logger)) logger.log("car key $key has no action (teach it in Settings > Steering wheel buttons)")
+    }
+
+    override fun onCarSignal(id: String) {
+        CarButtons.signal(context, id, logger)
     }
 
     override fun onDataStreamOpen(stream: MirrorStream) {

@@ -46,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -186,7 +187,14 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
     val carConnected = connection.phase.isCarConnected()
     val state = homeState(serverRunning, carConnected, connection.wireless)
     val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
-    val carName = connection.carName ?: searchName ?: stringResource(R.string.state_connected)
+    var customName by remember { mutableStateOf(AppSettings.carDisplayName(context)) }
+    val carName = displayCarName(customName, connection.carName ?: searchName) ?: stringResource(R.string.home_your_car)
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) RenameCarDialog(customName ?: carName, onDismiss = { renaming = false }) { name ->
+        AppSettings.setCarDisplayName(context, name)
+        customName = AppSettings.carDisplayName(context)
+        renaming = false
+    }
     val alert = state == HomeState.NEEDS_TAP || state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
 
     Column(
@@ -204,25 +212,26 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
         DashTopBar(onOpenSettings)
         if (showSupportBanner) SupportBanner(onOpenSupport, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+            val rename = { renaming = true }
             when (state) {
-                HomeState.READY -> CarHero(RingMode.IDLE, stringResource(R.string.ring_ready))
-                HomeState.SEARCHING -> CarHero(RingMode.SPIN, stringResource(R.string.ring_searching))
-                HomeState.CONNECTING -> CarHero(RingMode.SPIN, stringResource(R.string.ring_connecting))
-                HomeState.CONNECTED -> CarHero(RingMode.FULL, stringResource(R.string.ring_connected))
-                HomeState.NEEDS_TAP -> CarHero(RingMode.ALERT, stringResource(R.string.ring_needs_tap))
-                HomeState.NOT_FOUND -> CarHero(RingMode.ALERT, stringResource(R.string.ring_not_found))
-                HomeState.WIFI_OFF -> CarHero(RingMode.ALERT, stringResource(R.string.ring_wifi_off))
+                HomeState.READY -> CarHero(RingMode.IDLE, stringResource(R.string.ring_ready), onRename = rename)
+                HomeState.SEARCHING -> CarHero(RingMode.SPIN, stringResource(R.string.ring_searching), onRename = rename)
+                HomeState.CONNECTING -> CarHero(RingMode.SPIN, stringResource(R.string.ring_connecting), onRename = rename)
+                HomeState.CONNECTED -> CarHero(RingMode.FULL, stringResource(R.string.ring_connected), onRename = rename)
+                HomeState.NEEDS_TAP -> CarHero(RingMode.ALERT, stringResource(R.string.ring_needs_tap), onRename = rename)
+                HomeState.NOT_FOUND -> CarHero(RingMode.ALERT, stringResource(R.string.ring_not_found), onRename = rename)
+                HomeState.WIFI_OFF -> CarHero(RingMode.ALERT, stringResource(R.string.ring_wifi_off), onRename = rename)
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
             val title = when (state) {
                 HomeState.READY -> stringResource(R.string.home_ready_title)
                 HomeState.NEEDS_TAP -> stringResource(R.string.home_needs_tap_title)
                 HomeState.CONNECTED -> carName
-                HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
+                HomeState.SEARCHING, HomeState.CONNECTING -> customName ?: searchName ?: stringResource(R.string.nearby_your_car)
                 HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
                     stringResource(R.string.home_failed_title, searchName ?: "")
                 } else {
@@ -239,9 +248,12 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 HomeState.NOT_FOUND -> R.string.home_not_found_body
                 HomeState.WIFI_OFF -> R.string.home_wifi_off_body
             }
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = Dash.Text, textAlign = TextAlign.Center)
+            Text(
+                title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Dash.Text,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(body), style = MaterialTheme.typography.bodyLarge, color = Dash.Muted, textAlign = TextAlign.Center)
+            Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = Dash.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             if (state == HomeState.NEEDS_TAP) {
                 Spacer(Modifier.height(20.dp))
                 MenuHint(stringResource(R.string.menu_start_server))
@@ -249,9 +261,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             if (state == HomeState.NOT_FOUND) {
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
             }
-            Spacer(Modifier.height(24.dp))
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(20.dp))
             val cable = carConnected && connection.link == CarLink.CABLE
             StatusCard(
                 listOf(
@@ -286,8 +296,26 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             Spacer(Modifier.height(16.dp))
             HomeActions(state, connection, onOpenNearby)
             SendLogsLink()
+            Spacer(Modifier.height(16.dp))
         }
     }
+}
+
+@Composable
+private fun RenameCarDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.hero_rename_title)) },
+        text = {
+            androidx.compose.material3.OutlinedTextField(
+                value = text, onValueChange = { text = it.take(40) }, singleLine = true,
+                placeholder = { Text(stringResource(R.string.hero_rename_hint)) },
+            )
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(text.trim()) }) { Text(stringResource(R.string.hero_rename_save)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
 }
 
 /** The main and secondary actions; each state offers its own next step. */
@@ -387,8 +415,8 @@ private fun LanTile(icon: Int, title: Int, hint: Int, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(title), color = Dash.Text, style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(hint), color = Dash.Muted, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(title), color = Dash.Text, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(hint), color = Dash.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

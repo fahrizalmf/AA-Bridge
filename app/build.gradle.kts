@@ -78,6 +78,19 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // NewPipe Extractor uses java.nio.file APIs Android only has from API 33 (see its README).
+        isCoreLibraryDesugaringEnabled = true
+    }
+
+    packaging {
+        resources {
+            // Duplicates from jsoup / rhino / protobuf jars.
+            excludes += setOf(
+                "META-INF/README.md", "META-INF/CHANGES", "META-INF/COPYRIGHT",
+                "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*",
+                "META-INF/versions/9/module-info.class",
+            )
+        }
     }
 
     kotlinOptions {
@@ -97,6 +110,13 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // YouTube player on the car screen: NewPipe Extractor finds the streams, ExoPlayer plays them
+    // (same pairing and versions as the NewPipe app, whose YoutubeHttpDataSource we reuse).
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    implementation("com.google.android.exoplayer:exoplayer-core:2.19.1")
+    implementation("com.google.android.exoplayer:exoplayer-dash:2.19.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.4")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.11.0")

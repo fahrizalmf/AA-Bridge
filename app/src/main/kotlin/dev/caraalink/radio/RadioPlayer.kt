@@ -150,10 +150,17 @@ object RadioPlayer {
                 override fun onPlay() = appContext?.let { toggle(it) } ?: Unit
                 override fun onPause() = stop()
                 override fun onStop() = stop()
-                override fun onSkipToNext() = appContext?.let { next(it, 1) } ?: Unit
-                override fun onSkipToPrevious() = appContext?.let { next(it, -1) } ?: Unit
+                // Steering-wheel next/previous over Bluetooth: through CarButtons, so a button being taught
+                // in Settings is recorded instead of acted on, and taught buttons are honoured.
+                override fun onSkipToNext() = button(87) { next(it, 1) }
+                override fun onSkipToPrevious() = button(88) { next(it, -1) }
             }, main)
         }
+    }
+
+    private fun button(keycode: Int, fallback: (Context) -> Unit) {
+        val app = appContext ?: return
+        if (!dev.caraalink.link.CarButtons.signal(app, dev.caraalink.link.ButtonIds.bt(keycode), logger)) fallback(app)
     }
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->

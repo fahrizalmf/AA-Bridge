@@ -62,6 +62,7 @@ class CarRadioPresentation(
     private var keyboard: View? = null
     private var shownLogo: String? = "\u0000"
     private var markedId: String? = "\u0000"
+    private var compact = false
 
     private enum class Tab { POPULAR, FAVORITES, SEARCH }
 
@@ -81,11 +82,15 @@ class CarRadioPresentation(
                 background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#330B0D10"), Color.parseColor("#D90B0D10")))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        val widthDp = CarUi.screenWidthDp(context)
+        compact = widthDp < 860
+        // The panel's inner width decides the controls' size so nothing is cut off on a narrow screen.
+        val panelInnerDp = ((widthDp - CarUi.RAIL_DP - 44 - 18) * 0.42f).toInt() - 36
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(28), dp(24), dp(28), dp(24))
-            addView(nowPlaying(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f))
-            addView(stationPanel(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f).apply { leftMargin = dp(24) })
+            setPadding(dp(22), dp(18), dp(22), dp(18))
+            addView(nowPlaying(panelInnerDp), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f))
+            addView(stationPanel(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f).apply { leftMargin = dp(18) })
         }
         val rail = CarUi.rail(context, CarUi.Rail.RADIO, onHome = onHome, onAa = onOpenAa, onYouTube = onOpenYouTube, onRadio = {})
         root = FrameLayout(context).apply { addView(CarUi.withRail(context, rail, content, backdrop)) }
@@ -116,48 +121,63 @@ class CarRadioPresentation(
 
     // ---- Now playing --------------------------------------------------------------------------------
 
-    private fun nowPlaying(): View = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        setPadding(dp(24), dp(20), dp(24), dp(20))
-        background = CarUi.glass(context, 32)
-        artImage = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            clipToOutline = true
-            background = CarUi.rounded(Color.TRANSPARENT, dp(28))
-        }
-        artInitials = CarUi.text(context, "FM", 54f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
-        art = FrameLayout(context).apply {
-            addView(artInitials, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(artImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-        addView(art, LinearLayout.LayoutParams(dp(172), dp(172)))
-        nowName = CarUi.text(context, context.getString(R.string.car_radio_pick), 28f, CarUi.TEXT, bold = true).apply {
+    private fun nowPlaying(innerDp: Int): View {
+        // Controls: previous, play and next in a row that always fits the panel; the heart sits in the corner.
+        val play = (innerDp * 0.30f).toInt().coerceIn(56, 76)
+        val side = (play * 0.76f).toInt()
+        val gap = ((innerDp - play - 2 * side) / 2 - 4).coerceIn(8, 24)
+        val artDp = (innerDp * 0.52f).toInt().coerceIn(96, 148)
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            artImage = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = CarUi.rounded(Color.TRANSPARENT, dp(24))
+            }
+            artInitials = CarUi.text(context, "FM", artDp / 3.2f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
+            art = FrameLayout(context).apply {
+                addView(artInitials, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                addView(artImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                elevation = dp(8).toFloat()
+            }
+            addView(art, LinearLayout.LayoutParams(dp(artDp), dp(artDp)))
+            nowName = CarUi.text(context, context.getString(R.string.car_radio_pick), if (compact) 19f else 22f, CarUi.TEXT, bold = true).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            addView(nowName, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
+            nowDetail = CarUi.text(context, "", 13f, CarUi.MUTED).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            addView(nowDetail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) })
+            nowState = CarUi.text(context, "", 12f, CarUi.ACCENT, bold = true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(5), dp(12), dp(5))
+                background = CarUi.rounded(CarUi.ACCENT_SOFT, dp(20))
+                maxLines = 1
+            }
+            addView(nowState, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+            val controls = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                addView(CarUi.iconButton(context, R.drawable.car_ic_prev, side, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, side / 2) { RadioPlayer.next(context, -1) })
+                playButton = CarUi.iconButton(context, R.drawable.car_ic_play, play, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, play / 2) { RadioPlayer.toggle(context) }
+                addView(playButton, LinearLayout.LayoutParams(dp(play), dp(play)).apply { leftMargin = dp(gap); rightMargin = dp(gap) })
+                addView(CarUi.iconButton(context, R.drawable.car_ic_next, side, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, side / 2) { RadioPlayer.next(context, 1) })
+            }
+            addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
         }
-        addView(nowName, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
-        nowDetail = CarUi.text(context, "", 15f, CarUi.MUTED).apply { gravity = Gravity.CENTER; maxLines = 1 }
-        addView(nowDetail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-        nowState = CarUi.text(context, "", 14f, CarUi.ACCENT, bold = true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            background = CarUi.rounded(CarUi.ACCENT_SOFT, dp(20))
+        favButton = CarUi.iconButton(context, R.drawable.car_ic_favorite_border, 44, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 22) { toggleFavorite() }
+        return FrameLayout(context).apply {
+            background = CarUi.glass(context, 28)
+            addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(favButton, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply { topMargin = dp(12); rightMargin = dp(12) })
         }
-        addView(nowState, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-        val controls = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            favButton = CarUi.iconButton(context, R.drawable.car_ic_favorite_border, 60, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 28) { toggleFavorite() }
-            addView(favButton)
-            addView(CarUi.iconButton(context, R.drawable.car_ic_prev, 68, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 32) { RadioPlayer.next(context, -1) },
-                LinearLayout.LayoutParams(dp(68), dp(68)).apply { leftMargin = dp(16) })
-            playButton = CarUi.iconButton(context, R.drawable.car_ic_play, 92, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, 44) { RadioPlayer.toggle(context) }
-            addView(playButton, LinearLayout.LayoutParams(dp(92), dp(92)).apply { leftMargin = dp(16); rightMargin = dp(16) })
-            addView(CarUi.iconButton(context, R.drawable.car_ic_next, 68, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 32) { RadioPlayer.next(context, 1) })
-        }
-        addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(20) })
     }
 
     private fun toggleFavorite() {
@@ -177,7 +197,7 @@ class CarRadioPresentation(
             // Segmented control on glass, like Android Auto's media tabs.
             val segments = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(dp(5), dp(5), dp(5), dp(5))
+                setPadding(dp(4), dp(4), dp(4), dp(4))
                 background = CarUi.glass(context, 40)
                 tabPopular = segment(context.getString(R.string.car_radio_popular)) { showTab(Tab.POPULAR) }
                 tabFavorites = segment(context.getString(R.string.car_radio_favorites)) { showTab(Tab.FAVORITES) }
@@ -186,19 +206,20 @@ class CarRadioPresentation(
             }
             addView(segments)
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(CarUi.iconButton(context, R.drawable.car_ic_search, 60, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 28) { openKeyboard() })
+            addView(CarUi.iconButton(context, R.drawable.car_ic_search, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { openKeyboard() })
         }
         addView(header)
         list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         addView(ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             addView(list)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(14) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
     }
 
-    private fun segment(label: String, onClick: () -> Unit) = CarUi.text(context, label, 17f, CarUi.TEXT, bold = true).apply {
+    private fun segment(label: String, onClick: () -> Unit) = CarUi.text(context, label, 15f, CarUi.TEXT, bold = true).apply {
         gravity = Gravity.CENTER
-        setPadding(dp(24), dp(12), dp(24), dp(12))
+        maxLines = 1
+        setPadding(dp(if (compact) 14 else 20), dp(10), dp(if (compact) 14 else 20), dp(10))
         isClickable = true
         setOnClickListener { onClick() }
     }
@@ -228,33 +249,33 @@ class CarRadioPresentation(
             list.addView(CarUi.text(context, context.getString(msg), 18f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
             return
         }
-        for (s in showing) list.addView(row(s), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        for (s in showing) list.addView(row(s), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
     }
 
     private fun row(s: Station): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(14), dp(12), dp(18), dp(12))
+        setPadding(dp(10), dp(10), dp(14), dp(10))
         val current = RadioPlayer.station?.id == s.id
-        background = CarUi.glass(context, 22, if (current) CarUi.ACCENT_SOFT else CarUi.GLASS)
+        background = CarUi.glass(context, 20, if (current) CarUi.ACCENT_SOFT else CarUi.GLASS)
         isClickable = true
         setOnClickListener {
             RadioPlayer.queue = showing
             RadioPlayer.play(context, s)
         }
-        addView(logo(s, 56), LinearLayout.LayoutParams(dp(56), dp(56)))
+        addView(logo(s, 46), LinearLayout.LayoutParams(dp(46), dp(46)))
         val words = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(CarUi.text(context, s.name, 20f, CarUi.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            addView(CarUi.text(context, s.name, 17f, CarUi.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             val detail = detail(s)
-            if (detail.isNotBlank()) addView(CarUi.text(context, detail, 14f, CarUi.MUTED).apply { maxLines = 1 },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) })
+            if (detail.isNotBlank()) addView(CarUi.text(context, detail, 13f, CarUi.MUTED).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         }
-        addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(16) })
+        addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14) })
         if (current) addView(ImageView(context).apply {
             setImageResource(R.drawable.car_ic_play)
             imageTintList = android.content.res.ColorStateList.valueOf(CarUi.ACCENT)
-        }, LinearLayout.LayoutParams(dp(28), dp(28)))
+        }, LinearLayout.LayoutParams(dp(24), dp(24)))
     }
 
     /** The station's logo in a rounded square, its initials on a tint until (or unless) the logo loads. */
@@ -283,7 +304,7 @@ class CarRadioPresentation(
         nowName.text = station?.name ?: context.getString(R.string.car_radio_pick)
         nowDetail.text = station?.let { detail(it) } ?: ""
         nowState.text = when (state) {
-            RadioPlayer.State.PLAYING -> context.getString(R.string.car_radio_state_playing)
+            RadioPlayer.State.PLAYING -> "●  " + context.getString(R.string.car_radio_live_badge)
             RadioPlayer.State.BUFFERING -> context.getString(R.string.car_radio_state_buffering)
             RadioPlayer.State.ERROR -> context.getString(R.string.car_radio_state_error)
             RadioPlayer.State.STOPPED -> context.getString(if (station != null) R.string.car_radio_state_stopped else R.string.car_radio_live)
@@ -299,7 +320,7 @@ class CarRadioPresentation(
         val name = station?.name ?: ""
         artInitials.text = CarHomePresentation.initials(name)
         art.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(CarImages.tintFor(name), CarUi.SURFACE)).apply {
-            cornerRadius = dp(28).toFloat()
+            cornerRadius = dp(24).toFloat()
         }
         if (station?.favicon != shownLogo) {
             shownLogo = station?.favicon

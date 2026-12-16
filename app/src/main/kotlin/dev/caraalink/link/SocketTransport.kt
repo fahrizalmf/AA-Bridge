@@ -68,6 +68,10 @@ class SocketTransport(
                 continue
             }
             socket.tcpNoDelay = true
+            // Wireless hardening: keepalive notices a vanished head unit even when nothing is being sent, and a
+            // bigger send buffer rides out short Wi-Fi stalls instead of blocking the video encoder.
+            runCatching { socket.keepAlive = true }
+            runCatching { socket.sendBufferSize = SEND_BUFFER_BYTES }
             val handler = handlerFor("tcp:$port")
             logger.log("car connected to tcp:$port from ${socket.remoteSocketAddress}")
             accepted++
@@ -156,6 +160,9 @@ class SocketTransport(
          * Hotspot mode: the head unit joined the phone's own hotspot, so it reaches us on the hotspot
          * interface, not Wi-Fi Direct. Only that address of ours, or the head unit we found, is let in.
          */
+        /** About half a second of 8 Mbit/s video. */
+        private const val SEND_BUFFER_BYTES = 512 * 1024
+
         @Volatile var hotspotLocal: String? = null
         @Volatile var hotspotPeer: String? = null
 

@@ -37,7 +37,7 @@ class CarSession(
     private var encoder: CarVideoEncoder? = null
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
-    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
+    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() }, onOpenApp = { openCarApp(it) })
     private val mediaKeys = MediaKeys(context, logger)
     /** Steering-wheel buttons that come over Bluetooth while Android Auto is on the car screen. */
     private val btButtons = BtMediaButtons(context, logger)
@@ -63,6 +63,14 @@ class CarSession(
     }
 
     fun stopMirror() = display.stopMirror()
+
+    /** YouTube or Radio on the car screen (launcher tile, or the phone's Home buttons). Android Auto closes first. */
+    fun openCarApp(app: CarDisplay.Mode) {
+        if (released) return
+        logger.log("car app: $app")
+        closeAa()
+        display.openApp(app)
+    }
 
     private val frameLock = Any()
     @Volatile private var dataStream: MirrorStream? = null
@@ -488,6 +496,10 @@ class CarSession(
         if (CarKeys.isReserved(key)) {
             // A Settings "learn" request still sees it, so the owner is told this button can't be used.
             CarKeyLearner.offer(key, android.os.SystemClock.elapsedRealtime())
+            if (display.mode == CarDisplay.Mode.YOUTUBE || display.mode == CarDisplay.Mode.RADIO) {
+                if (key == CarKeys.KEY_HOME) display.closeApp() else display.appBack()
+                return
+            }
             if (display.mode == CarDisplay.Mode.MIRROR) {
                 // Back steps back inside the phone app (YouTube full screen -> list); Home leaves mirroring.
                 if (key == CarKeys.KEY_HOME || !display.mirrorBack()) display.stopMirror()

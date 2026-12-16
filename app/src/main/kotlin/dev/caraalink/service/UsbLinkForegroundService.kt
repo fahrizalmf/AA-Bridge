@@ -161,8 +161,21 @@ class UsbLinkForegroundService : Service() {
                     ?: AppSettings.wirelessCar(this)
                 beginWireless(target)
             }
-            ACTION_START_HOTSPOT -> beginHotspot()
+            ACTION_START_HOTSPOT -> beginHotspot(
+                if (intent.getStringExtra(EXTRA_LAN_MODE) == LAN_SAME_WIFI) AppSettings.LanMode.SAME_WIFI
+                else if (intent.getStringExtra(EXTRA_LAN_MODE) == LAN_HOTSPOT) AppSettings.LanMode.HOTSPOT
+                else AppSettings.lanMode(this),
+            )
             ACTION_START_MIRROR -> startMirror(intent)
+            ACTION_CAR_APP -> {
+                val app = when (intent.getStringExtra(EXTRA_CAR_APP)) {
+                    CAR_APP_YOUTUBE -> dev.caraalink.video.CarDisplay.Mode.YOUTUBE
+                    CAR_APP_RADIO -> dev.caraalink.video.CarDisplay.Mode.RADIO
+                    else -> null
+                }
+                val s = session
+                if (app != null && s != null) s.openCarApp(app) else phoneLog.log("car app $app: no car connected")
+            }
             ACTION_STOP_MIRROR -> session?.stopMirror()
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
@@ -391,6 +404,7 @@ class UsbLinkForegroundService : Service() {
         stopping = false
         acquireWakeLock()
         closeWireless(disconnect = false)
+        acquireWifiLock()
         wirelessTarget = target
         wirelessStreamed = false
         connectFailures = 0
@@ -407,17 +421,26 @@ class UsbLinkForegroundService : Service() {
      * Wireless for cars whose head unit connects to the phone's hotspot (CarbitLink "Android WiFi").
      * Same protocol and session as Wi-Fi Direct; only finding the car differs (see HotspotFinder).
      */
-    private fun beginHotspot() {
+    private fun beginHotspot(mode: AppSettings.LanMode) {
         startForegroundWithMic(wireless = true)
         if (ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
             wirelessLog.log("start hotspot ignored: cable session active")
             return
         }
-        wirelessLog.log("start hotspot: waiting for the head unit on this phone's hotspot")
+        // Already searching or streaming the same way: a second tap (or auto-connect) changes nothing.
+        if (isHotspot && lanMode == mode && (carHost != null || hotspotFinder != null)) {
+            wirelessLog.log("start $mode ignored: already connecting/connected")
+            return
+        }
+        wirelessLog.log("start $mode: waiting for the head unit")
         stopping = false
         acquireWakeLock()
         closeWireless(disconnect = false)
-        val target = RememberedCar(getString(R.string.hotspot_car_name), HOTSPOT_ADDRESS)
+        lanMode = mode
+        AppSettings.setLanMode(this, mode)
+        acquireWifiLock()
+        val name = if (mode == AppSettings.LanMode.SAME_WIFI) R.string.same_wifi_car_name else R.string.hotspot_car_name
+        val target = RememberedCar(getString(name), HOTSPOT_ADDRESS)
         wirelessTarget = target
         wirelessStreamed = false
         ConnectionStateHolder.update {
@@ -426,13 +449,16 @@ class UsbLinkForegroundService : Service() {
         }
         startWirelessSession(fresh = true)
         startHotspotFinder()
-        hotspotDeadline = android.os.SystemClock.elapsedRealtime() + HOTSPOT_SEARCH_MS
-        armWirelessTimeout(HOTSPOT_SEARCH_MS) { endWireless(WirelessPhase.NOT_FOUND) }
+        // Bounded either way, so opening the app at home doesn't search all day: longer with auto-reconnect.
+        val searchMs = if (AppSettings.autoReconnect(this)) LAN_SEARCH_MS else HOTSPOT_SEARCH_MS
+        hotspotDeadline = android.os.SystemClock.elapsedRealtime() + searchMs
+        armWirelessTimeout(searchMs) { endWireless(WirelessPhase.NOT_FOUND) }
     }
 
     private fun startHotspotFinder() {
         hotspotFinder?.stop()
-        hotspotFinder = HotspotFinder(this, wirelessLog) { host, local ->
+        val sameWifi = lanMode == AppSettings.LanMode.SAME_WIFI
+        hotspotFinder = HotspotFinder(this, wirelessLog, sameWifi, AppSettings.lastHeadUnitHost(this, lanMode)) { host, local ->
             if (wirelessTarget?.address != HOTSPOT_ADDRESS) return@HotspotFinder
             SocketTransport.hotspotPeer = host
             SocketTransport.hotspotLocal = local?.hostAddress
@@ -441,6 +467,27 @@ class UsbLinkForegroundService : Service() {
     }
 
     private val isHotspot get() = wirelessTarget?.address == HOTSPOT_ADDRESS
+    private var lanMode = AppSettings.LanMode.HOTSPOT
+
+    /**
+     * Keeps the phone's Wi-Fi out of power-save while streaming: with power-save on, Wi-Fi naps between
+     * beacons and video arrives in bursts or the car times out. Low-latency mode (Android 10+) applies
+     * while the app is in front; the high-performance lock covers the rest where the phone honours it.
+     */
+    private var wifiLocks: List<android.net.wifi.WifiManager.WifiLock> = emptyList()
+
+    private fun acquireWifiLock() {
+        if (wifiLocks.isNotEmpty()) return
+        val wm = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java) ?: return
+        @Suppress("DEPRECATION")
+        wifiLocks = listOf(android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY, android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF)
+            .mapNotNull { mode -> runCatching { wm.createWifiLock(mode, "caraalink:wireless-$mode").apply { setReferenceCounted(false); acquire() } }.getOrNull() }
+    }
+
+    private fun releaseWifiLock() {
+        wifiLocks.forEach { runCatching { if (it.isHeld) it.release() } }
+        wifiLocks = emptyList()
+    }
 
     private fun startWirelessSession(fresh: Boolean = false) {
         session?.stop()
@@ -524,7 +571,9 @@ class UsbLinkForegroundService : Service() {
     private fun sendHello(host: String, local: InetAddress?) {
         Thread({
             val before = SocketTransport.accepted
-            for ((label, pkg) in listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)) {
+            val hellos = listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)
+                .sortedBy { (label, _) -> if (label == AppSettings.helloFirst(this)) 0 else 1 }
+            for ((label, pkg) in hellos) {
                 // Looked up again each time: right after the group forms our own address may not be assigned yet.
                 val bind = WirelessLink.p2pAddress(host) ?: local
                 wirelessLog.log("hello as $label to $host:${CarHello.PORT} from ${bind?.hostAddress ?: "any interface"}")
@@ -533,6 +582,7 @@ class UsbLinkForegroundService : Service() {
                 while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
                 if (SocketTransport.accepted > before) {
                     wirelessLog.log("hello answered: $label (reply=$answered)")
+                    AppSettings.setHelloFirst(this, label)
                     return@Thread
                 }
                 wirelessLog.log("hello as $label: no connect-back (reply=$answered)")
@@ -549,9 +599,10 @@ class UsbLinkForegroundService : Service() {
             carHost = null
             if (wirelessStreamed) {
                 if (reconnectUntil == 0L) {
-                    reconnectUntil = now + RECONNECT_WINDOW_MS
+                    val window = if (AppSettings.autoReconnect(this)) LAN_RECONNECT_WINDOW_MS else RECONNECT_WINDOW_MS
+                    reconnectUntil = now + window
                     ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.RECONNECTING) }
-                    armWirelessTimeout(RECONNECT_WINDOW_MS) { endWireless(WirelessPhase.IDLE) }
+                    armWirelessTimeout(window) { endWireless(WirelessPhase.IDLE) }
                 }
             } else {
                 // Found but never connected back: keep trying only until the overall search time is up.
@@ -587,6 +638,10 @@ class UsbLinkForegroundService : Service() {
         wirelessStreamed = true
         // A hotspot "car" has no Wi-Fi Direct address; remembering it would break the Wi-Fi Direct reconnect.
         if (!isHotspot) AppSettings.setWirelessCar(this, target)
+        if (isHotspot) {
+            carHost?.first?.let { AppSettings.setLastHeadUnitHost(this, lanMode, it) }
+            AppSettings.setLanLastUsed(this, true)
+        }
         ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.IDLE, suggestion = null) }
         wirelessLog.log("streaming to '${target.name}' -- remembered")
     }
@@ -610,6 +665,7 @@ class UsbLinkForegroundService : Service() {
 
     private fun closeWireless(disconnect: Boolean) {
         cancelWirelessTimeout()
+        releaseWifiLock()
         hotspotFinder?.stop()
         hotspotFinder = null
         SocketTransport.hotspotPeer = null
@@ -816,7 +872,19 @@ class UsbLinkForegroundService : Service() {
         /** Stands in for a Wi-Fi Direct MAC address while in hotspot mode. */
         const val HOTSPOT_ADDRESS = "hotspot"
         private const val HOTSPOT_SEARCH_MS = 120_000L
+        /** After a drop on hotspot/same Wi-Fi: long enough for a tunnel or a head unit reboot, not a parked car all night. */
+        private const val LAN_RECONNECT_WINDOW_MS = 10 * 60_000L
+        /** First search with auto-reconnect on: time to start the car and let the head unit boot and join. */
+        private const val LAN_SEARCH_MS = 5 * 60_000L
+        const val EXTRA_LAN_MODE = "lan_mode"
+        const val LAN_HOTSPOT = "hotspot"
+        const val LAN_SAME_WIFI = "same_wifi"
         const val ACTION_START_MIRROR = "dev.caraalink.service.action.START_MIRROR"
+        /** Opens YouTube or Radio on the car screen ([EXTRA_CAR_APP]). */
+        const val ACTION_CAR_APP = "dev.caraalink.service.action.CAR_APP"
+        const val EXTRA_CAR_APP = "car_app"
+        const val CAR_APP_YOUTUBE = "youtube"
+        const val CAR_APP_RADIO = "radio"
         const val ACTION_STOP_MIRROR = "dev.caraalink.service.action.STOP_MIRROR"
         const val EXTRA_MIRROR_CODE = "mirror_code"
         const val EXTRA_MIRROR_DATA = "mirror_data"

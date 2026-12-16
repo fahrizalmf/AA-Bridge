@@ -90,7 +90,7 @@ fun SupportDialog(onDismiss: () -> Unit, onSupported: () -> Unit) = Dialog(onDis
 
 @Composable
 fun SupportBanner(onClick: () -> Unit, modifier: Modifier = Modifier) = Rtl {
-    val ink = Color(0xFF032724)
+    val ink = Dash.OnAccent
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dash.Teal).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),

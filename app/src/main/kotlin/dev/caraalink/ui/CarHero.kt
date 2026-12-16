@@ -7,12 +7,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -121,9 +115,8 @@ fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
         RingMode.IDLE -> Dash.Muted
         else -> Dash.Teal
     }
-    val motion = rememberInfiniteTransition(label = "hero")
-    val sweep by motion.animateFloat(-0.2f, 1.2f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "sweep")
-    val breath by motion.animateFloat(0.55f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "breath")
+    // Static on purpose: no endless animation keeps the screen redrawing (lighter on battery).
+    val breath = 1f
     val shape = RoundedCornerShape(28.dp)
 
     Box(
@@ -131,22 +124,22 @@ fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF16262D), Dash.Tile, Color(0xFF0B1216))))
-            .border(1.dp, accent.copy(alpha = if (mode == RingMode.IDLE) 0.25f else 0.45f), shape),
+            .background(Brush.verticalGradient(listOf(Color(0xFFE4EDF0), Color(0xFFF4F7F8))))
+            .border(1.dp, if (mode == RingMode.IDLE) Dash.TileBorder else accent.copy(alpha = 0.45f), shape),
     ) {
         val current = photo
         if (current != null) {
             Image(current, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             // Keeps the pill and edit button readable on a bright photo.
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color(0x66000000)))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0x33000000)))))
         } else {
-            // Stage: a floor glow under the car in the status colour, and a light sweeping along it while busy.
+            // Stage: a soft floor glow under the car in the status colour.
             Canvas(Modifier.fillMaxSize()) {
                 val floorY = size.height * 0.84f
                 val glow = when (mode) {
-                    RingMode.IDLE -> 0.18f
-                    RingMode.SPIN -> 0.35f
-                    else -> 0.45f * breath
+                    RingMode.IDLE -> 0.12f
+                    RingMode.SPIN -> 0.22f
+                    else -> 0.30f * breath
                 }
                 drawOval(
                     Brush.radialGradient(listOf(accent.copy(alpha = glow), Color.Transparent), center = Offset(size.width / 2, floorY), radius = size.width * 0.48f),
@@ -154,13 +147,6 @@ fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
                     size = Size(size.width * 0.96f, size.height * 0.18f),
                 )
                 drawLine(accent.copy(alpha = 0.25f), Offset(size.width * 0.08f, floorY), Offset(size.width * 0.92f, floorY), strokeWidth = 1.dp.toPx())
-                if (mode == RingMode.SPIN) {
-                    val x = size.width * sweep
-                    drawLine(
-                        Brush.horizontalGradient(listOf(Color.Transparent, accent, Color.Transparent), startX = x - size.width * 0.15f, endX = x + size.width * 0.15f),
-                        Offset(x - size.width * 0.15f, floorY), Offset(x + size.width * 0.15f, floorY), strokeWidth = 3.dp.toPx(),
-                    )
-                }
             }
             Image(
                 painterResource(R.drawable.hero_mpv),
@@ -175,7 +161,7 @@ fun CarHero(mode: RingMode, label: String, modifier: Modifier = Modifier) {
 
         Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) {
             Box(
-                Modifier.size(38.dp).clip(CircleShape).background(Color(0x66000000)).clickable { menu = true },
+                Modifier.size(38.dp).clip(CircleShape).background(Color(0xE6FFFFFF)).border(1.dp, Dash.TileBorder, CircleShape).clickable { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.hero_change_photo), tint = Dash.Text, modifier = Modifier.size(18.dp))
@@ -200,7 +186,7 @@ private fun StatusPill(mode: RingMode, label: String, accent: Color, breath: Flo
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0x99091014))
+            .background(Color(0xF2FFFFFF))
             .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(50))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

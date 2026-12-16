@@ -22,8 +22,12 @@ import android.view.WindowManager
 class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
+    /** A launcher tile asked for YouTube or Radio; CarSession closes Android Auto, then calls [openApp]. */
+    private val onOpenApp: (Mode) -> Unit,
 ) {
-    enum class Mode { STATUS, AA, MIRROR }
+    enum class Mode { STATUS, AA, MIRROR, YOUTUBE, RADIO }
+
+    private val inApp get() = mode == Mode.YOUTUBE || mode == Mode.RADIO
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
@@ -99,6 +103,9 @@ class CarDisplay(
     }
 
     fun showStatus(screen: CarScreen) = main.post {
+        // YouTube or Radio on the car: Android Auto's comings and goings in the background don't
+        // interrupt them, and the screen stays "closed" so nothing reopens Android Auto on its own.
+        if (inApp) return@post
         this.screen = screen
         // Android Auto's own comings and goings don't interrupt a mirrored phone screen.
         if (mirror != null) return@post
@@ -136,15 +143,74 @@ class CarDisplay(
     private var aaOnSurface: ((Surface?) -> Unit)? = null
     private var aaOnTouch: ((pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit)? = null
 
+    /**
+     * YouTube or Radio on the car screen, both run by AA Bridge on the phone with no Android Auto.
+     * The caller (CarSession) closes Android Auto first.
+     */
+    fun openApp(app: Mode) = main.post {
+        if (app != Mode.YOUTUBE && app != Mode.RADIO) return@post
+        mirror?.end()
+        screen = CarScreen.CLOSED
+        mode = app
+        showCurrent()
+    }
+
+    /** Back to the car's home (launcher). The radio keeps playing; YouTube stops with its screen. */
+    fun closeApp() = main.post {
+        if (!inApp) return@post
+        mode = Mode.STATUS
+        screen = CarScreen.CLOSED
+        showCurrent()
+    }
+
+    /** The rail's Android Auto icon inside YouTube or Radio: leave the app, then open Android Auto. */
+    private fun leaveAppFor(open: () -> Unit) {
+        mode = Mode.STATUS
+        screen = CarScreen.CLOSED
+        open()
+    }
+
+    /** Car Back inside an app: a step back in YouTube, otherwise home. */
+    fun appBack() = main.post {
+        if (!inApp) return@post
+        val handled = (presentation as? CarYouTubePresentation)?.back() ?: false
+        if (!handled) {
+            mode = Mode.STATUS
+            screen = CarScreen.CLOSED
+            showCurrent()
+        }
+    }
+
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
         presentation?.dismiss()
         presentation = try {
             when {
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
+                mode == Mode.YOUTUBE -> CarYouTubePresentation(
+                    context, display, onHome = { closeApp() },
+                    onOpenAa = { leaveAppFor(onOpenAa) }, onOpenRadio = { onOpenApp(Mode.RADIO) },
+                )
+                mode == Mode.RADIO -> CarRadioPresentation(
+                    context, display, onHome = { closeApp() },
+                    onOpenAa = { leaveAppFor(onOpenAa) }, onOpenYouTube = { onOpenApp(Mode.YOUTUBE) },
+                )
+                // Home on the car (Android Auto closed): the Android Auto-style launcher.
+                screen == CarScreen.CLOSED -> {
+                    mode = Mode.STATUS
+                    CarHomePresentation(
+                        context, display, onOpenAa = onOpenAa,
+                        onOpenYouTube = { onOpenApp(Mode.YOUTUBE) },
+                        onOpenRadio = { onOpenApp(Mode.RADIO) },
+                    )
+                }
                 else -> {
                     mode = Mode.STATUS
-                    CarStatusPresentation(context, display, screen, onOpenAa)
+                    CarStatusPresentation(
+                        context, display, screen, onOpenAa,
+                        onOpenYouTube = { onOpenApp(Mode.YOUTUBE) },
+                        onOpenRadio = { onOpenApp(Mode.RADIO) },
+                    )
                 }
             }.also { it.show() }
         } catch (e: WindowManager.InvalidDisplayException) {

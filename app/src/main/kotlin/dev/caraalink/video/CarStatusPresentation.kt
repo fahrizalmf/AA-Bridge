@@ -29,7 +29,55 @@ class CarStatusPresentation(
     private val onOpenAa: () -> Unit,
     /** Which payment the support page shows; Developer tools overrides it to capture both. */
     private val egypt: Boolean = dev.caraalink.support.SupportAsk.inEgypt(context),
+    /** The car-screen apps that need no Android Auto; null hides their tiles (Developer tools preview). */
+    private val onOpenYouTube: (() -> Unit)? = null,
+    private val onOpenRadio: (() -> Unit)? = null,
 ) : Presentation(context, display) {
+
+    private val radioListener = dev.caraalink.radio.RadioPlayer.Listener { _, _ -> radioSubtitle?.text = radioLine() }
+    private var radioSubtitle: TextView? = null
+
+    private fun radioLine(): String {
+        val p = dev.caraalink.radio.RadioPlayer
+        val playing = p.state == dev.caraalink.radio.RadioPlayer.State.PLAYING || p.state == dev.caraalink.radio.RadioPlayer.State.BUFFERING
+        return if (playing && p.station != null) context.getString(R.string.car_radio_playing, p.station!!.name)
+        else context.getString(R.string.car_tile_radio_sub)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dev.caraalink.radio.RadioPlayer.addListener(radioListener)
+    }
+
+    override fun onStop() {
+        dev.caraalink.radio.RadioPlayer.removeListener(radioListener)
+        super.onStop()
+    }
+
+    /**
+     * Home on the car: Android Auto, YouTube and Radio side by side. YouTube and Radio run inside AA Bridge
+     * on the phone and need no Android Auto, so they are offered on the waiting screens too.
+     */
+    private fun launcher(withAa: Boolean): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        val tiles = ArrayList<View>()
+        if (withAa) tiles += CarUi.tile(context, R.drawable.car_ic_car, context.getString(R.string.car_tile_aa), context.getString(R.string.car_tile_aa_sub), CarUi.APP_AA) { onOpenAa() }
+        onOpenYouTube?.let { open ->
+            tiles += CarUi.tile(context, R.drawable.car_ic_video, context.getString(R.string.car_tile_youtube), context.getString(R.string.car_tile_youtube_sub), CarUi.APP_VIDEO) { open() }
+        }
+        onOpenRadio?.let { open ->
+            val tile = CarUi.tile(context, R.drawable.car_ic_radio, context.getString(R.string.car_tile_radio), radioLine(), CarUi.APP_RADIO) { open() }
+            // The subtitle is the tile's third child: keep it in step with what the radio is playing.
+            radioSubtitle = ((tile as LinearLayout).getChildAt(2) as? TextView)
+            tiles += tile
+        }
+        for ((i, t) in tiles.withIndex()) {
+            addView(t, LinearLayout.LayoutParams(0, dp(260), 1f).apply {
+                if (i > 0) leftMargin = dp(20)
+            })
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,7 +94,7 @@ class CarStatusPresentation(
             CarScreen.WAITING -> R.string.car_waiting_title
             CarScreen.STARTING -> R.string.car_starting
             CarScreen.NOT_RESPONDING -> R.string.car_not_responding_title
-            CarScreen.CLOSED -> R.string.car_closed_title
+            CarScreen.CLOSED -> R.string.car_home_title
             CarScreen.SUPPORT -> R.string.support_if_helped
         }
         // Amber when the driver has to act, as on the phone.
@@ -65,8 +113,12 @@ class CarStatusPresentation(
                 ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(ACCENT) },
                 spaced(dp(48), dp(48)),
             )
-            CarScreen.CLOSED -> column.addView(openButton(), spaced())
+            CarScreen.CLOSED -> column.addView(launcher(withAa = true), spaced(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)))
             CarScreen.SUPPORT -> Unit
+        }
+        // Waiting on Android Auto: YouTube and Radio still work meanwhile.
+        if ((screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING) && (onOpenYouTube != null || onOpenRadio != null)) {
+            column.addView(launcher(withAa = false), spaced(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)))
         }
         setContentView(FrameLayout(context).apply {
             setBackgroundColor(BACKGROUND)
@@ -88,7 +140,7 @@ class CarStatusPresentation(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         layoutParams = spaced(top = dp(24))
-        addView(chip("⋮", Color.WHITE, SURFACE))
+        addView(chip("⋮", TEXT, SURFACE))
         for (item in items) {
             addView(arrow())
             addView(chip(context.getString(item), ACCENT, HIGHLIGHT))
@@ -188,15 +240,15 @@ class CarStatusPresentation(
     ).toInt()
 
     private companion object {
-        // The phone's O21 dashboard palette (ui/theme/Theme.kt Dash).
-        val BACKGROUND = Color.parseColor("#0A0E12")
-        val SURFACE = Color.parseColor("#121A20")
-        val HIGHLIGHT = Color.parseColor("#0F2A2E")
-        val ACCENT = Color.parseColor("#5EEAD4")
-        val BRAND = Color.parseColor("#0D9488")
-        val MUTED = Color.parseColor("#8AA3A8")
-        val TEXT = Color.parseColor("#E8F1F2")
-        val AMBER = Color.parseColor("#FBBF24")
+        // The car screens' dark Android Auto-style palette, via CarUi.
+        val BACKGROUND = CarUi.BACKGROUND
+        val SURFACE = CarUi.GLASS_STRONG
+        val HIGHLIGHT = CarUi.ACCENT_SOFT
+        val ACCENT = CarUi.ACCENT
+        val BRAND = CarUi.ACCENT
+        val MUTED = CarUi.MUTED
+        val TEXT = CarUi.TEXT
+        val AMBER = CarUi.AMBER
         // About 5 car pixels per QR module, so a phone camera picks it up from the passenger seat.
         const val QR_DP = 200
         const val CARD_DP = 360

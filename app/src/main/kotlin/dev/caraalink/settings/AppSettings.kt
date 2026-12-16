@@ -170,6 +170,37 @@ object AppSettings {
             else -> VideoQuality.SHARP // the default for new and upgraded installs
         }
 
+    /** How a head unit on a shared network is reached: it joins the phone's hotspot, or both share one Wi-Fi. */
+    enum class LanMode { HOTSPOT, SAME_WIFI }
+
+    fun lanMode(context: Context): LanMode =
+        if (prefs(context).getString("lan_mode", null) == "same_wifi") LanMode.SAME_WIFI else LanMode.HOTSPOT
+
+    fun setLanMode(context: Context, mode: LanMode) =
+        prefs(context).edit().putString("lan_mode", if (mode == LanMode.SAME_WIFI) "same_wifi" else "hotspot").apply()
+
+    /** The head unit's address on that network last time, tried before any scan. */
+    fun lastHeadUnitHost(context: Context, mode: LanMode): String? = prefs(context).getString("lan_host_${mode.name}", null)
+
+    fun setLastHeadUnitHost(context: Context, mode: LanMode, host: String) =
+        prefs(context).edit().putString("lan_host_${mode.name}", host).apply()
+
+    /** True once a hotspot/same-Wi-Fi session streamed, so opening the app can connect the same way. */
+    fun lanLastUsed(context: Context): Boolean = prefs(context).getBoolean("lan_last_used", false)
+
+    fun setLanLastUsed(context: Context, used: Boolean) = prefs(context).edit().putBoolean("lan_last_used", used).apply()
+
+    /** Which hello ("own" or "carbitlink") the car answered last time; sent first next time. */
+    fun helloFirst(context: Context): String? = prefs(context).getString("hello_first", null)
+
+    fun setHelloFirst(context: Context, label: String) = prefs(context).edit().putString("hello_first", label).apply()
+
+    /** Keep trying to get the car back after a wireless drop (for up to 10 minutes). */
+    fun autoReconnect(context: Context): Boolean = prefs(context).getBoolean("wireless_auto_reconnect", true)
+
+    /** Opening the app starts the last hotspot/same-Wi-Fi connection on its own. */
+    fun autoConnectOnOpen(context: Context): Boolean = prefs(context).getBoolean("wireless_auto_connect", true)
+
     /** Steering-wheel codes the owner taught in Settings, code -> action. */
     fun learnedCarKeys(context: Context): Map<Int, MediaAction> =
         CarKeys.decode(prefs(context).getString("car_keys_learned", null))

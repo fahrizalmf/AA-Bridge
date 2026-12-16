@@ -109,7 +109,7 @@ fun Telltale(icon: Painter, label: String, lamp: Lamp) {
     val color = when (lamp) {
         Lamp.ON -> Dash.Teal
         Lamp.ALERT -> Dash.Amber
-        Lamp.OFF -> Color(0xFF34444A)
+        Lamp.OFF -> Dash.Off
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -120,7 +120,7 @@ fun Telltale(icon: Painter, label: String, lamp: Lamp) {
         ) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
         }
-        Text(label.uppercase(), color = if (lamp == Lamp.OFF) Color(0xFF56656B) else Dash.Muted, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+        Text(label.uppercase(), color = if (lamp == Lamp.OFF) Dash.Off else Dash.Muted, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -132,13 +132,13 @@ fun GlowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
         modifier
             .fillMaxWidth()
             .height(56.dp)
-            .shadow(14.dp, shape, ambientColor = Dash.Teal, spotColor = Dash.Teal)
+            .shadow(6.dp, shape, ambientColor = Dash.Teal, spotColor = Dash.Teal)
             .clip(shape)
             .background(Brush.horizontalGradient(listOf(Dash.Teal, Dash.Cyan)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color(0xFF032724), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Text(text, color = Dash.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -157,7 +157,7 @@ fun StatusCard(items: List<StatusItem>, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF15212A), Dash.Tile)))
+            .background(Dash.Tile)
             .border(1.dp, Dash.TileBorder, shape)
             .padding(vertical = 14.dp),
     ) {
@@ -166,7 +166,7 @@ fun StatusCard(items: List<StatusItem>, modifier: Modifier = Modifier) {
             val color = when (item.lamp) {
                 Lamp.ON -> Dash.Teal
                 Lamp.ALERT -> Dash.Amber
-                Lamp.OFF -> Color(0xFF56656B)
+                Lamp.OFF -> Dash.Off
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
@@ -190,13 +190,13 @@ fun AmberButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         modifier
             .fillMaxWidth()
             .height(56.dp)
-            .shadow(14.dp, RoundedCornerShape(18.dp), ambientColor = Dash.Amber, spotColor = Dash.Amber)
+            .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = Dash.Amber, spotColor = Dash.Amber)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.horizontalGradient(listOf(Dash.Amber, Dash.Orange)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color(0xFF1A0F02), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Text(text, color = Dash.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -235,7 +235,7 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
                 Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Dash.Teal, Dash.Cyan))),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("AA", color = Color(0xFF032724), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                Text("AA", color = Dash.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Black)
             }
             Spacer(Modifier.width(12.dp))
             Column {

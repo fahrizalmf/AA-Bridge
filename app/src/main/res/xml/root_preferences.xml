@@ -107,6 +107,19 @@
             android:summary="If next/previous do nothing, connect to the car, tap here, and press the button on the steering wheel" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="Wireless">
+        <SwitchPreferenceCompat
+            android:key="wireless_auto_reconnect"
+            android:title="Reconnect wireless automatically"
+            android:summary="After a drop, keep looking for the head unit for up to 10 minutes"
+            android:defaultValue="true" />
+        <SwitchPreferenceCompat
+            android:key="wireless_auto_connect"
+            android:title="Connect when the app opens"
+            android:summary="Opening AA Bridge connects the way it last did over hotspot or same Wi-Fi"
+            android:defaultValue="true" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="Connection">
         <SwitchPreferenceCompat
             android:key="auto_reconnect_usb"
@@ -122,16 +135,7 @@
             android:defaultValue="auto" />
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Updates">
-        <SwitchPreferenceCompat
-            android:key="update_auto_check"
-            android:title="Check automatically"
-            android:summary="Check once per app launch; only notifies when something newer actually exists"
-            android:defaultValue="true" />
-        <Preference
-            android:key="check_for_updates_now"
-            android:title="Check for updates now" />
-    </PreferenceCategory>
+    <!-- No "Updates" category in this fork: updates come from its own GitHub Actions builds. -->
 
     <PreferenceCategory android:title="Debug">
         <SwitchPreferenceCompat

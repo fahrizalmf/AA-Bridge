@@ -46,19 +46,33 @@ class MainActivity : ComponentActivity() {
     // Set where the intent arrives (onCreate/onNewIntent), read in onResume: onStart runs before onNewIntent.
     private var carLaunchPending = false
 
+    /**
+     * Opening the app reconnects the way it last streamed over a shared network (phone hotspot or same
+     * Wi-Fi), when Settings allows it and nothing is connected or connecting yet.
+     */
+    private fun maybeAutoConnectWireless(recreated: Boolean) {
+        if (recreated || !AppSettings.setupComplete(this)) return
+        if (!AppSettings.autoConnectOnOpen(this) || !AppSettings.lanLastUsed(this)) return
+        if (dev.caraalink.connection.ConnectionStateHolder.snapshot.link != dev.caraalink.connection.CarLink.NONE) return
+        Log.i(TAG, "auto-connect: starting ${AppSettings.lanMode(this)}")
+        runCatching { dev.caraalink.ui.startHotspot(this) }.onFailure { Log.w(TAG, "auto-connect failed", it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The app is always dark, so the system bar icons stay light even in the phone's light mode.
         enableEdgeToEdge(
-            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            // White UI: dark status/navigation icons on a transparent bar.
+            androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         Log.i(TAG, "onCreate: launch intent action=${intent?.action} extras=${intent?.extras}")
         dev.caraalink.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
             Toast.makeText(this, "Restarted after a crash: $summary", Toast.LENGTH_LONG).show()
         }
-        dev.caraalink.update.UpdateChecker.checkIfDue(this)
+        // No automatic update check in this fork: the updates it finds are the original app's releases,
+        // which can't install over this build (different signature) and would drop this fork's features.
         maybeAutoStartOnAttach(intent, recreated = savedInstanceState != null)
+        maybeAutoConnectWireless(recreated = savedInstanceState != null)
         maybeStartAaTls(intent)
         carLaunchPending = launchedByCar(intent)
         val firstScreen = if (AppSettings.setupComplete(this)) Screen.HOME else Screen.SETUP

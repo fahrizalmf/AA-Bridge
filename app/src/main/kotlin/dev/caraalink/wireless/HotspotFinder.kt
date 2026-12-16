@@ -23,6 +23,10 @@ import java.net.NetworkInterface
 class HotspotFinder(
     private val context: Context,
     private val logger: DiagnosticLogger,
+    /** Same-Wi-Fi mode: phone and head unit share a Wi-Fi network (a router, or the head unit's own). */
+    private val sameWifi: Boolean = false,
+    /** The head unit's address from the last session; tried first, so a reconnect takes a moment. */
+    private val preferredHost: String? = null,
     private val onFound: (host: String, local: InetAddress?) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -54,8 +58,19 @@ class HotspotFinder(
     private fun probeLoop() {
         var round = 0
         val diagnosed = HashSet<String>()
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         while (running) {
             val locals = candidates()
+            // Quick checks first: the remembered head unit, then (same Wi-Fi) the network's gateway,
+            // which is the head unit itself when the phone joined the head unit's own Wi-Fi.
+            for (host in quickHosts()) {
+                if (!running || reported) return
+                val local = locals.firstOrNull { CarProbe.sameSubnet(it.second, runCatching { InetAddress.getByName(host) }.getOrNull()) }?.second
+                if (CarProbe.openPorts(host, listOf(CarHello.PORT), local, QUICK_TIMEOUT_MS).isNotEmpty()) {
+                    report(host, local, if (host == preferredHost) "remembered address" else "gateway")
+                    return
+                }
+            }
             if (round == 0 || round % 10 == 0) {
                 logger.log(
                     if (locals.isEmpty()) "hotspot: no hotspot/Wi-Fi address on this phone -- is the hotspot on?"
@@ -64,7 +79,7 @@ class HotspotFinder(
             }
             for ((iface, local) in locals) {
                 if (!running) return
-                val result = CarProbe.scan(CarProbe.subnetHosts(local), CarHello.PORT, local) { !running || reported }
+                val result = CarProbe.scan(CarProbe.subnetHosts(local), CarHello.PORT, local, SCAN_TIMEOUT_MS, SCAN_PARALLEL) { !running || reported }
                 result.open?.let {
                     report(it, local, "probe on $iface")
                     return
@@ -78,16 +93,35 @@ class HotspotFinder(
                 }
             }
             round++
-            Thread.sleep(2_000)
+            // Brisk at first, then gentler on the battery while a car is simply not there yet.
+            val searching = android.os.SystemClock.elapsedRealtime() - startedAt
+            Thread.sleep(if (searching < 60_000) 1_500 else 5_000)
         }
     }
+
+    private fun quickHosts(): List<String> {
+        val hosts = ArrayList<String>()
+        preferredHost?.let { hosts += it }
+        if (sameWifi) hosts += wifiGateways()
+        return hosts.distinct()
+    }
+
+    /** Default-route gateways of the phone's Wi-Fi networks (works even when that Wi-Fi has no internet). */
+    private fun wifiGateways(): List<String> = runCatching {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        cm.allNetworks.filter { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true }
+            .flatMap { n -> cm.getLinkProperties(n)?.routes.orEmpty() }
+            .mapNotNull { r -> (r.gateway as? Inet4Address)?.hostAddress?.takeIf { it != "0.0.0.0" } }
+    }.getOrDefault(emptyList())
 
     private fun candidates(): List<Pair<String, Inet4Address>> = runCatching {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
             .flatMap { i -> i.inetAddresses.toList().filterIsInstance<Inet4Address>().map { i.name to it } }
             .filter { (name, addr) -> HotspotNet.isHotspotCandidate(name, addr.hostAddress ?: "") }
-            .sortedBy { (name, _) -> if (HotspotNet.isLikelyHotspot(name)) 0 else 1 }
+            // Hotspot mode looks at the hotspot interface first; same-Wi-Fi mode at the Wi-Fi client first.
+            .sortedBy { (name, _) -> if (HotspotNet.isLikelyHotspot(name) != sameWifi) 0 else 1 }
     }.getOrDefault(emptyList())
 
     private fun startNsd() {
@@ -125,5 +159,8 @@ class HotspotFinder(
 
     companion object {
         private const val MAX_DIAGNOSED = 4
+        private const val QUICK_TIMEOUT_MS = 700
+        private const val SCAN_TIMEOUT_MS = 350
+        private const val SCAN_PARALLEL = 64
     }
 }

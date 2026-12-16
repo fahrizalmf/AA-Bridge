@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -157,8 +160,13 @@ fun startWireless(context: Context, address: String? = null, name: String? = nul
 }
 
 /** For head units that join the phone's own hotspot instead of using Wi-Fi Direct. */
-fun startHotspot(context: Context) {
-    context.startForegroundService(Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_START_HOTSPOT))
+fun startHotspot(context: Context, mode: AppSettings.LanMode = AppSettings.lanMode(context)) {
+    val extra = if (mode == AppSettings.LanMode.SAME_WIFI) UsbLinkForegroundService.LAN_SAME_WIFI else UsbLinkForegroundService.LAN_HOTSPOT
+    context.startForegroundService(
+        Intent(context, UsbLinkForegroundService::class.java)
+            .setAction(UsbLinkForegroundService.ACTION_START_HOTSPOT)
+            .putExtra(UsbLinkForegroundService.EXTRA_LAN_MODE, extra),
+    )
 }
 
 private fun retryWireless(context: Context, connection: ConnectionSnapshot) {
@@ -288,12 +296,21 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
     val context = LocalContext.current
     when (state) {
         HomeState.READY -> {
-            GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
+            // Head units that join a shared network: the phone's hotspot, or the same Wi-Fi as the phone.
+            LanTile(R.drawable.ic_wifi, R.string.home_connect_hotspot, R.string.home_connect_hotspot_hint) {
+                startHotspot(context, AppSettings.LanMode.HOTSPOT)
+            }
             Spacer(Modifier.height(8.dp))
-            HotspotTile { startHotspot(context) }
+            LanTile(R.drawable.ic_wifi, R.string.home_connect_same_wifi, R.string.home_connect_same_wifi_hint) {
+                startHotspot(context, AppSettings.LanMode.SAME_WIFI)
+            }
+            BatteryTile()
+            DashLink(stringResource(R.string.home_connect_wifi_direct), onOpenNearby)
         }
         HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
         HomeState.CONNECTED -> {
+            CarAppsRow()
+            Spacer(Modifier.height(12.dp))
             MirrorControls()
             if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
         }
@@ -326,9 +343,35 @@ fun SendLogsLink() {
     }
 }
 
-/** Second way in: the head unit joins this phone's hotspot (CarbitLink "Android WiFi"). */
+private fun openCarApp(context: Context, app: String) {
+    context.startService(
+        Intent(context, UsbLinkForegroundService::class.java)
+            .setAction(UsbLinkForegroundService.ACTION_CAR_APP)
+            .putExtra(UsbLinkForegroundService.EXTRA_CAR_APP, app),
+    )
+}
+
+/** YouTube and Radio run by AA Bridge on the car screen, opened from the phone. */
 @Composable
-private fun HotspotTile(onClick: () -> Unit) {
+private fun CarAppsRow() {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) {
+            LanTile(R.drawable.ic_car, R.string.home_car_youtube, R.string.home_car_youtube_hint) {
+                openCarApp(context, UsbLinkForegroundService.CAR_APP_YOUTUBE)
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            LanTile(R.drawable.ic_car, R.string.home_car_radio, R.string.home_car_radio_hint) {
+                openCarApp(context, UsbLinkForegroundService.CAR_APP_RADIO)
+            }
+        }
+    }
+}
+
+/** A connect option or car app: icon in a soft disc, a title and one line under it. */
+@Composable
+private fun LanTile(icon: Int, title: Int, hint: Int, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -339,11 +382,53 @@ private fun HotspotTile(onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_wifi), contentDescription = null, tint = Dash.Teal)
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Dash.GlowTeal), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(22.dp))
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.home_connect_hotspot), color = Dash.Text, style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.home_connect_hotspot_hint), color = Dash.Muted, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(title), color = Dash.Text, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(hint), color = Dash.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/**
+ * Battery optimisation lets Android freeze the app with the screen off, which is the usual reason a
+ * wireless connection drops after a few minutes. Offered until the owner allows it.
+ */
+@Composable
+private fun BatteryTile() {
+    val context = LocalContext.current
+    val pm = context.getSystemService(android.os.PowerManager::class.java)
+    var exempt by remember { mutableStateOf(pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            exempt = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+        }
+    }
+    if (exempt) return
+    Spacer(Modifier.height(8.dp))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Dash.GlowAmber)
+            .clickable {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.home_battery_title), color = Dash.Text, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.home_battery_hint), color = Dash.Muted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

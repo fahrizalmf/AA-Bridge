@@ -216,7 +216,7 @@ class CarRadioPresentation(
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
     }
 
-    private fun segment(label: String, onClick: () -> Unit) = CarUi.text(context, label, 15f, CarUi.TEXT, bold = true).apply {
+    private fun segment(label: String, onClick: () -> Unit) = CarUi.text(context, label, 17f, CarUi.TEXT, bold = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         setPadding(dp(if (compact) 14 else 20), dp(10), dp(if (compact) 14 else 20), dp(10))
@@ -246,7 +246,7 @@ class CarRadioPresentation(
                 Tab.FAVORITES -> R.string.car_radio_no_favorites
                 Tab.SEARCH -> R.string.car_radio_no_results
             }
-            list.addView(CarUi.text(context, context.getString(msg), 18f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
+            list.addView(CarUi.text(context, context.getString(msg), 20f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
             return
         }
         for (s in showing) list.addView(row(s), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -255,7 +255,7 @@ class CarRadioPresentation(
     private fun row(s: Station): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(10), dp(10), dp(14), dp(10))
+        setPadding(dp(12), dp(12), dp(16), dp(12))
         val current = RadioPlayer.station?.id == s.id
         background = CarUi.glass(context, 20, if (current) CarUi.ACCENT_SOFT else CarUi.GLASS)
         isClickable = true
@@ -263,19 +263,19 @@ class CarRadioPresentation(
             RadioPlayer.queue = showing
             RadioPlayer.play(context, s)
         }
-        addView(logo(s, 46), LinearLayout.LayoutParams(dp(46), dp(46)))
+        addView(logo(s, 60), LinearLayout.LayoutParams(dp(60), dp(60)))
         val words = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(CarUi.text(context, s.name, 17f, CarUi.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            addView(CarUi.text(context, s.name, 21f, CarUi.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             val detail = detail(s)
-            if (detail.isNotBlank()) addView(CarUi.text(context, detail, 13f, CarUi.MUTED).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+            if (detail.isNotBlank()) addView(CarUi.text(context, detail, 15f, CarUi.MUTED).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         }
-        addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14) })
+        addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(16) })
         if (current) addView(ImageView(context).apply {
             setImageResource(R.drawable.car_ic_play)
             imageTintList = android.content.res.ColorStateList.valueOf(CarUi.ACCENT)
-        }, LinearLayout.LayoutParams(dp(24), dp(24)))
+        }, LinearLayout.LayoutParams(dp(30), dp(30)))
     }
 
     /** The station's logo in a rounded square, its initials on a tint until (or unless) the logo loads. */

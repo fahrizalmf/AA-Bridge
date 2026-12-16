@@ -102,6 +102,36 @@
             android:dialogTitle="Name in the car's greeting"
             android:defaultValue="Fahrizal"
             app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            android:key="car_background"
+            android:title="Home background"
+            android:dialogTitle="Car Home background"
+            android:entries="@array/car_background_entries"
+            android:entryValues="@array/car_background_values"
+            android:defaultValue="aurora"
+            app:useSimpleSummaryProvider="true" />
+        <Preference
+            android:key="car_background_photo"
+            android:title="Use a photo as the background"
+            android:summary="Pick a photo from this phone" />
+        <Preference
+            android:key="now_playing_access"
+            android:title="Now playing from music apps"
+            android:summary="Show Spotify / YouTube Music on the car Home" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="YouTube on the car">
+        <ListPreference
+            android:key="youtube_mode"
+            android:title="YouTube"
+            android:entries="@array/youtube_mode_entries"
+            android:entryValues="@array/youtube_mode_values"
+            android:defaultValue="web"
+            app:useSimpleSummaryProvider="true" />
+        <Preference
+            android:key="youtube_account"
+            android:title="YouTube account"
+            android:summary="Sign in for your subscriptions and history on the car" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Steering wheel buttons">

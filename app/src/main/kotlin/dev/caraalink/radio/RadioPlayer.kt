@@ -105,6 +105,9 @@ object RadioPlayer {
         if (state == State.PLAYING || state == State.BUFFERING) stop() else play(context, s)
     }
 
+    /** Playing or about to (buffering). */
+    fun isActive() = state == State.PLAYING || state == State.BUFFERING
+
     fun next(context: Context, step: Int = 1) {
         if (queue.isEmpty()) return
         val i = queue.indexOfFirst { it.id == station?.id }

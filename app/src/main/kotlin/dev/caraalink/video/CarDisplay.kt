@@ -173,7 +173,7 @@ class CarDisplay(
     /** Car Back inside an app: a step back in YouTube, otherwise home. */
     fun appBack() = main.post {
         if (!inApp) return@post
-        val handled = (presentation as? CarYouTubePresentation)?.back() ?: false
+        val handled = (presentation as? CarBackHandler)?.back() ?: false
         if (!handled) {
             mode = Mode.STATUS
             screen = CarScreen.CLOSED
@@ -187,7 +187,12 @@ class CarDisplay(
         presentation = try {
             when {
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
-                mode == Mode.YOUTUBE -> CarYouTubePresentation(
+                // YouTube's website (default; sign-in, dark) or the built-in player, per Settings.
+                mode == Mode.YOUTUBE && dev.caraalink.settings.AppSettings.youtubeBuiltInPlayer(context) -> CarYouTubePresentation(
+                    context, display, onHome = { closeApp() },
+                    onOpenAa = { leaveAppFor(onOpenAa) }, onOpenRadio = { onOpenApp(Mode.RADIO) },
+                )
+                mode == Mode.YOUTUBE -> CarYouTubeWebPresentation(
                     context, display, onHome = { closeApp() },
                     onOpenAa = { leaveAppFor(onOpenAa) }, onOpenRadio = { onOpenApp(Mode.RADIO) },
                 )

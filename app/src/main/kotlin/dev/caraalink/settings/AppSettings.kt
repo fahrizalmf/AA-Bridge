@@ -210,6 +210,14 @@ object AppSettings {
     /** Off: a car that connects shows AA Bridge's own Home first; Android Auto opens from its icon. */
     fun openAaOnConnect(context: Context): Boolean = prefs(context).getBoolean("open_aa_on_connect", false)
 
+    /** YouTube on the car: false (default) = YouTube's website with sign-in; true = the built-in player. */
+    fun youtubeBuiltInPlayer(context: Context): Boolean = prefs(context).getString("youtube_mode", "web") == "player"
+
+    /** The car Home's background (CarBackgrounds.Preset key). */
+    fun carBackground(context: Context): String = prefs(context).getString("car_background", "aurora") ?: "aurora"
+
+    fun setCarBackground(context: Context, key: String) = prefs(context).edit().putString("car_background", key).apply()
+
     /** Who the car's Home greets ("Selamat pagi, Fahrizal"); empty for no name. */
     fun greetingName(context: Context): String = prefs(context).getString("car_greeting_name", "Fahrizal").orEmpty().trim()
 

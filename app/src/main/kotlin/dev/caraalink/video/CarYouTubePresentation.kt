@@ -52,7 +52,7 @@ class CarYouTubePresentation(
     private val onHome: () -> Unit,
     private val onOpenAa: (() -> Unit)? = null,
     private val onOpenRadio: (() -> Unit)? = null,
-) : Presentation(context, display) {
+) : Presentation(context, display), CarBackHandler {
 
     private val main = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "car-youtube").apply { isDaemon = true } }
@@ -106,7 +106,7 @@ class CarYouTubePresentation(
     }
 
     /** Car Back: player -> list, keyboard -> list; on the list it goes Home (false). */
-    fun back(): Boolean {
+    override fun back(): Boolean {
         if (keyboard != null) {
             closeKeyboard()
             return true

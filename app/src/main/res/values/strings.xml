@@ -198,4 +198,22 @@
     <string name="car_yt_nothing">Nothing found.</string>
     <string name="car_yt_load_failed">YouTube could not be loaded. Check the phone\'s internet and try again.</string>
     <string name="car_yt_play_failed">This video can\'t be played. Pick another one or try again later.</string>
+    <string name="car_bg_auto">Auto (colour of what plays)</string>
+    <string name="car_bg_midnight">Midnight</string>
+    <string name="car_bg_aurora">Aurora</string>
+    <string name="car_bg_sunset">Sunset</string>
+    <string name="car_bg_ocean">Ocean</string>
+    <string name="car_bg_forest">Forest</string>
+    <string name="car_bg_graphite">Graphite</string>
+    <string name="car_bg_photo">My photo</string>
+    <string name="car_phone_music">Phone</string>
+    <string name="car_phone_music_title">Music on your phone</string>
+    <string name="car_phone_playing">●  Playing</string>
+    <string name="car_phone_paused">Paused</string>
+    <string name="car_yt_signed_in">Signed in</string>
+    <string name="car_yt_sign_in_hint">Sign in on the phone: AA Bridge › Settings › YouTube account</string>
+    <string name="yt_sign_in_title">Sign in to YouTube</string>
+    <string name="yt_sign_in_close">Close</string>
+    <string name="yt_sign_in_done">Signed in. YouTube on the car now uses this account.</string>
+    <string name="media_listener_label">AA Bridge now playing</string>
 </resources>

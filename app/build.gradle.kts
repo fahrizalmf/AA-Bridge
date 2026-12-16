@@ -5,6 +5,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Declared here as well as in settings.gradle.kts, so the app module finds NewPipe Extractor on JitPack even
+// when only the app folder was updated. With repositories in the module, Gradle uses these for it.
+repositories {
+    google()
+    mavenCentral()
+    maven("https://jitpack.io")
+}
+
 /** Release signing comes from the gitignored keystore.properties. Without it, release builds come out unsigned. */
 val releaseKeys = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
     Properties().apply { file.inputStream().use { load(it) } }
@@ -114,6 +122,8 @@ dependencies {
     // YouTube player on the car screen: NewPipe Extractor finds the streams, ExoPlayer plays them
     // (same pairing and versions as the NewPipe app, whose YoutubeHttpDataSource we reuse).
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    // YouTube website on the car in dark mode (algorithmic darkening for pages without their own dark style).
+    implementation("androidx.webkit:webkit:1.10.0")
     implementation("com.google.android.exoplayer:exoplayer-core:2.19.1")
     implementation("com.google.android.exoplayer:exoplayer-dash:2.19.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.4")

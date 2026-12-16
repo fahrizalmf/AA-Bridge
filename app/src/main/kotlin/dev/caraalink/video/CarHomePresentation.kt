@@ -2,8 +2,11 @@ package dev.caraalink.video
 
 import android.app.Presentation
 import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,7 +19,11 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.preference.PreferenceManager
 import dev.caraalink.R
+import dev.caraalink.link.MediaAction
+import dev.caraalink.media.NowPlaying
+import dev.caraalink.media.PhoneMedia
 import dev.caraalink.radio.RadioPlayer
 import dev.caraalink.radio.RadioStations
 import dev.caraalink.radio.Station
@@ -26,9 +33,11 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The car's home screen, laid out like Android Auto's: the rail on the left, a greeting with today's date
- * and odd-even plate day, the apps (Android Auto, YouTube, Radio) as round icons, and a media card for the
- * radio tinted by the station's colour. Sized for the car display's ~540 dp height and its actual width.
+ * The car's home screen, Android Auto style, filling the screen: the greeting with the owner's name, the
+ * date and today's odd-even plate day, the apps as big round icons, and a full-height media card. The card
+ * follows what's playing: the radio, or a music app on the phone (Spotify, YouTube Music, ... with that
+ * app's own icon; see PhoneMedia). The background is the owner's pick (CarBackgrounds), changed here with
+ * the palette button or on the phone.
  */
 class CarHomePresentation(
     context: Context,
@@ -39,23 +48,40 @@ class CarHomePresentation(
 ) : Presentation(context, display) {
 
     private val main = Handler(Looper.getMainLooper())
-    private lateinit var greeting: TextView
+    private lateinit var background: FrameLayout
+    private lateinit var greetingLine: TextView
+    private lateinit var nameLine: TextView
     private lateinit var date: TextView
     private lateinit var oddEven: TextView
-    private lateinit var card: LinearLayout
+
+    private lateinit var card: FrameLayout
+    private lateinit var cardBlur: ImageView
+    private lateinit var sourceIcon: ImageView
+    private lateinit var sourceLabel: TextView
+    private lateinit var equalizer: CarEqualizer
     private lateinit var art: FrameLayout
     private lateinit var artImage: ImageView
     private lateinit var artInitials: TextView
-    private lateinit var stationName: TextView
-    private lateinit var stationDetail: TextView
-    private lateinit var stationState: TextView
-    private lateinit var equalizer: CarEqualizer
+    private lateinit var artIcon: ImageView
+    private lateinit var title: TextView
+    private lateinit var subtitle: TextView
+    private lateinit var state: TextView
     private lateinit var playButton: FrameLayout
-    private lateinit var backdrop: View
-    private var shownLogo: String? = "\u0000"
+
+    private var tint = CarUi.APP_RADIO[1]
+    private var shownArt: String? = "\u0000"
+    private var showingPhone = false
+    private var heightDp = 540
     private var compact = false
 
-    private val listener = RadioPlayer.Listener { state, station -> render(state, station) }
+    private val radioListener = RadioPlayer.Listener { _, _ -> render() }
+    private val phoneListener = PhoneMedia.Listener { main.post { render() } }
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "car_background" || key == "car_greeting_name") main.post {
+            applyBackground()
+            updateDay()
+        }
+    }
 
     /** Date, greeting and odd-even move on by themselves (midnight, morning to afternoon). */
     private val clockTick = object : Runnable {
@@ -70,49 +96,74 @@ class CarHomePresentation(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val widthDp = CarUi.screenWidthDp(context)
+        heightDp = CarUi.screenHeightDp(context).coerceAtLeast(400)
         compact = widthDp < 860
         val contentDp = widthDp - CarUi.RAIL_DP - 60
-        backdrop = View(context)
-        tintBackdrop(CarUi.APP_AA[1])
+        background = FrameLayout(context)
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(32), dp(24), dp(28), dp(24))
-            addView(apps((contentDp * 0.54f).toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.54f))
-            addView(nowPlaying(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.46f).apply { leftMargin = dp(20) })
+            setPadding(dp(32), dp(26), dp(28), dp(26))
+            addView(left((contentDp * 0.5f).toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f))
+            addView(nowPlaying(((contentDp * 0.5f).toInt() - 22)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f).apply { leftMargin = dp(22) })
         }
         val rail = CarUi.rail(context, CarUi.Rail.HOME, onHome = {}, onAa = onOpenAa, onYouTube = onOpenYouTube, onRadio = onOpenRadio)
-        setContentView(CarUi.withRail(context, rail, content, backdrop))
+        setContentView(CarUi.withRail(context, rail, content, background))
+        applyBackground()
         updateDay()
     }
 
     override fun onStart() {
         super.onStart()
-        RadioPlayer.addListener(listener)
+        PhoneMedia.start(context)
+        PhoneMedia.addListener(phoneListener)
+        RadioPlayer.addListener(radioListener)
+        PreferenceManager.getDefaultSharedPreferences(context).registerOnSharedPreferenceChangeListener(prefsListener)
         main.postDelayed(clockTick, 60_000)
     }
 
     override fun onStop() {
         main.removeCallbacks(clockTick)
-        RadioPlayer.removeListener(listener)
+        PreferenceManager.getDefaultSharedPreferences(context).unregisterOnSharedPreferenceChangeListener(prefsListener)
+        RadioPlayer.removeListener(radioListener)
+        PhoneMedia.removeListener(phoneListener)
+        PhoneMedia.stop()
         super.onStop()
     }
 
     // ---- Left: greeting, date, odd-even, apps -------------------------------------------------------
 
-    private fun apps(columnDp: Int): View = LinearLayout(context).apply {
+    private fun left(columnDp: Int): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        greeting = CarUi.text(context, "", if (compact) 24f else 28f, CarUi.TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        addView(greeting)
-        date = CarUi.text(context, "", 15f, CarUi.MUTED).apply { maxLines = 1 }
-        addView(date, wrap().apply { topMargin = dp(6) })
-        oddEven = CarUi.text(context, "", 15f, CarUi.TEXT, bold = true).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(7), dp(16), dp(7))
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                greetingLine = CarUi.text(context, "", if (compact) 20f else 24f, Color.argb(210, 241, 243, 244)).apply { maxLines = 1 }
+                nameLine = CarUi.text(context, "", if (compact) 34f else 44f, CarUi.TEXT, bold = true).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    letterSpacing = -0.01f
+                }
+                addView(greetingLine)
+                addView(nameLine, wrap().apply { topMargin = dp(2) })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(CarUi.iconButton(context, R.drawable.car_ic_palette, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) {
+                CarBackgrounds.next(context)
+                applyBackground()
+            })
         }
-        addView(oddEven, wrap().apply { topMargin = dp(14) })
-        val gap = if (compact) 16 else 26
-        val iconDp = ((columnDp - 2 * gap) / 3 - 8).coerceIn(64, 88)
+        addView(top)
+        date = CarUi.text(context, "", 18f, CarUi.MUTED).apply { maxLines = 1 }
+        addView(date, wrap().apply { topMargin = dp(14) })
+        oddEven = CarUi.text(context, "", 18f, CarUi.TEXT, bold = true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(18), dp(8))
+        }
+        addView(oddEven, wrap().apply { topMargin = dp(12) })
+        addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+        val gap = if (compact) 14 else 24
+        val iconDp = ((columnDp - 2 * gap) / 3 - 6).coerceIn(68, 108)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
@@ -124,102 +175,152 @@ class CarHomePresentation(
                 addView(app, wrap().apply { if (i > 0) leftMargin = dp(gap) })
             }
         }
-        addView(row, wrap().apply { topMargin = dp(if (compact) 22 else 30) })
+        addView(row)
     }
 
     private fun updateDay() {
-        if (!::greeting.isInitialized) return
+        if (!::greetingLine.isInitialized) return
         val now = Calendar.getInstance()
-        greeting.text = greetingText(
-            context.getString(
-                when (now.get(Calendar.HOUR_OF_DAY)) {
-                    in 4..10 -> R.string.car_greeting_morning
-                    in 11..14 -> R.string.car_greeting_afternoon
-                    in 15..17 -> R.string.car_greeting_late_afternoon
-                    else -> R.string.car_greeting_evening
-                },
-            ),
-            dev.caraalink.settings.AppSettings.greetingName(context),
+        val greeting = context.getString(
+            when (now.get(Calendar.HOUR_OF_DAY)) {
+                in 4..10 -> R.string.car_greeting_morning
+                in 11..14 -> R.string.car_greeting_afternoon
+                in 15..17 -> R.string.car_greeting_late_afternoon
+                else -> R.string.car_greeting_evening
+            },
         )
+        val name = dev.caraalink.settings.AppSettings.greetingName(context)
+        // "Selamat sore," small above "Fahrizal" large; without a name the greeting itself is large.
+        if (name.isBlank()) {
+            greetingLine.visibility = View.GONE
+            nameLine.text = greeting
+        } else {
+            greetingLine.visibility = View.VISIBLE
+            greetingLine.text = "$greeting,"
+            nameLine.text = name
+        }
         // Indonesian like the greeting and the odd-even line, whatever the phone's language.
-        date.text = SimpleDateFormat("EEEE, d MMMM", Locale.forLanguageTag("id-ID")).format(Date())
+        date.text = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.forLanguageTag("id-ID")).format(Date())
         val odd = OddEven.today(now)
         oddEven.text = context.getString(R.string.car_odd_even_today, context.getString(if (odd) R.string.car_odd else R.string.car_even))
         val color = if (odd) CarUi.AMBER else CarUi.ACCENT
         oddEven.setTextColor(color)
-        oddEven.background = CarUi.rounded(Color.argb(46, Color.red(color), Color.green(color), Color.blue(color)), dp(40), Color.argb(110, Color.red(color), Color.green(color), Color.blue(color)), dp(1))
+        oddEven.background = CarUi.rounded(Color.argb(46, Color.red(color), Color.green(color), Color.blue(color)), dp(40), Color.argb(120, Color.red(color), Color.green(color), Color.blue(color)), dp(1))
+    }
+
+    private fun applyBackground() {
+        if (!::background.isInitialized) return
+        CarBackgrounds.apply(background, CarBackgrounds.current(context), tint)
     }
 
     // ---- Right: the media card ----------------------------------------------------------------------
 
-    /** Android Auto style media card: station art and name, live state, and the three controls. */
-    private fun nowPlaying(): View {
-        card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(20))
-            isClickable = true
-            setOnClickListener { onOpenRadio() }
+    private fun nowPlaying(cardDp: Int): View {
+        val innerW = cardDp - 48
+        // As much artwork as the height leaves after the text and buttons.
+        // Screen padding 52, card padding 42, header 26, title/artist/state ~150, buttons 82: ~340 dp.
+        val artDp = (heightDp - 340).coerceIn(96, 230).coerceAtMost((innerW * 0.62f).toInt())
+        val side = if (compact) 54 else 62
+        val play = if (compact) 70 else 82
+        val gap = ((innerW - play - 2 * side) / 2 - 8).coerceIn(10, 34)
+
+        cardBlur = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.35f
         }
-        tintCard(CarUi.APP_RADIO[1])
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(20), dp(24), dp(22))
+        }
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(CarUi.text(context, context.getString(R.string.car_now_playing).uppercase(), 12f, CarUi.MUTED, bold = true).apply {
-                letterSpacing = 0.14f
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            sourceIcon = ImageView(context)
+            addView(sourceIcon, LinearLayout.LayoutParams(dp(26), dp(26)))
+            sourceLabel = CarUi.text(context, "", 14f, CarUi.TEXT, bold = true).apply {
+                letterSpacing = 0.12f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            addView(sourceLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(10) })
             equalizer = CarEqualizer(context, CarUi.ACCENT)
-            addView(equalizer, LinearLayout.LayoutParams(dp(18), dp(16)))
+            addView(equalizer, LinearLayout.LayoutParams(dp(22), dp(20)))
         }
-        card.addView(header)
+        column.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
 
-        val artDp = if (compact) 72 else 92
         artImage = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             clipToOutline = true
-            background = CarUi.rounded(Color.TRANSPARENT, dp(20))
+            background = CarUi.rounded(Color.TRANSPARENT, dp(24))
         }
-        artInitials = CarUi.text(context, "FM", if (compact) 24f else 30f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
+        artInitials = CarUi.text(context, "FM", artDp / 3.4f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
+        artIcon = ImageView(context).apply { visibility = View.GONE }
         art = FrameLayout(context).apply {
             addView(artInitials, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(artIcon, FrameLayout.LayoutParams(dp(artDp / 2), dp(artDp / 2), Gravity.CENTER))
             addView(artImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            elevation = dp(6).toFloat()
+            elevation = dp(10).toFloat()
         }
-        val info = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            stationName = CarUi.text(context, "", if (compact) 17f else 20f, CarUi.TEXT, bold = true).apply {
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            addView(stationName)
-            stationDetail = CarUi.text(context, "", 13f, CarUi.MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-            addView(stationDetail, wrap().apply { topMargin = dp(4) })
-            stationState = CarUi.text(context, "", 12f, CarUi.ACCENT, bold = true).apply {
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                background = CarUi.rounded(CarUi.ACCENT_SOFT, dp(20))
-                maxLines = 1
-            }
-            addView(stationState, wrap().apply { topMargin = dp(10) })
+        column.addView(art, LinearLayout.LayoutParams(dp(artDp), dp(artDp)))
+        title = CarUi.text(context, "", if (compact) 21f else 26f, CarUi.TEXT, bold = true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        card.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(art, LinearLayout.LayoutParams(dp(artDp), dp(artDp)))
-            addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(16) })
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
-
-        val side = if (compact) 46 else 52
-        val play = if (compact) 58 else 66
-        val gap = if (compact) 14 else 22
+        column.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
+        subtitle = CarUi.text(context, "", if (compact) 15f else 17f, CarUi.MUTED).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        column.addView(subtitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        state = CarUi.text(context, "", 13f, CarUi.ACCENT, bold = true).apply {
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = CarUi.rounded(CarUi.ACCENT_SOFT, dp(20))
+            maxLines = 1
+        }
+        column.addView(state, wrap().apply { topMargin = dp(10) })
+        column.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
         val controls = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            addView(CarUi.iconButton(context, R.drawable.car_ic_prev, side, CarUi.circle(CarUi.GLASS), CarUi.TEXT, side / 2) { prepareQueue(); RadioPlayer.next(context, -1) })
-            playButton = CarUi.iconButton(context, R.drawable.car_ic_play, play, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, play / 2) { playOrStop() }
+            addView(CarUi.iconButton(context, R.drawable.car_ic_prev, side, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, side / 2) { act(MediaAction.PREVIOUS) })
+            playButton = CarUi.iconButton(context, R.drawable.car_ic_play, play, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, play / 2) { act(MediaAction.PLAY_PAUSE) }
             addView(playButton, LinearLayout.LayoutParams(dp(play), dp(play)).apply { leftMargin = dp(gap); rightMargin = dp(gap) })
-            addView(CarUi.iconButton(context, R.drawable.car_ic_next, side, CarUi.circle(CarUi.GLASS), CarUi.TEXT, side / 2) { prepareQueue(); RadioPlayer.next(context, 1) })
+            addView(CarUi.iconButton(context, R.drawable.car_ic_next, side, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, side / 2) { act(MediaAction.NEXT) })
         }
-        card.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
+        column.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        card = FrameLayout(context).apply {
+            clipToOutline = true
+            isClickable = true
+            setOnClickListener { if (!showingPhone) onOpenRadio() }
+            addView(cardBlur, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        tintCard(tint)
         return card
+    }
+
+    // ---- What's playing -----------------------------------------------------------------------------
+
+    private fun act(action: MediaAction) {
+        if (showingPhone) {
+            PhoneMedia.control(context, action)
+            return
+        }
+        when (action) {
+            MediaAction.NEXT -> { prepareQueue(); RadioPlayer.next(context, 1) }
+            MediaAction.PREVIOUS -> { prepareQueue(); RadioPlayer.next(context, -1) }
+            MediaAction.PLAY_PAUSE -> {
+                if (RadioPlayer.isActive()) return RadioPlayer.stop()
+                prepareQueue()
+                val s = RadioPlayer.station ?: RadioStations.lastPlayed(context)
+                if (s != null) RadioPlayer.play(context, s) else onOpenRadio()
+            }
+        }
     }
 
     /** Next/previous from Home step through favourites, or the cached popular list. */
@@ -228,68 +329,120 @@ class CarHomePresentation(
         RadioPlayer.queue = RadioStations.favorites(context).ifEmpty { RadioStations.cached(context) }
     }
 
-    private fun playOrStop() {
-        val playing = RadioPlayer.state == RadioPlayer.State.PLAYING || RadioPlayer.state == RadioPlayer.State.BUFFERING
-        if (playing) return RadioPlayer.stop()
-        prepareQueue()
-        val s = RadioPlayer.station ?: RadioStations.lastPlayed(context)
-        if (s != null) RadioPlayer.play(context, s) else onOpenRadio()
+    /** The radio while it plays; otherwise a music app on the phone; otherwise the radio to start. */
+    private fun render() {
+        if (!::title.isInitialized) return
+        val phone = PhoneMedia.current
+        if (!RadioPlayer.isActive() && phone != null) renderPhone(phone) else renderRadio(RadioPlayer.state, RadioPlayer.station)
     }
 
-    private fun render(state: RadioPlayer.State, current: Station?) {
-        if (!::stationName.isInitialized) return
+    private fun renderRadio(radioState: RadioPlayer.State, current: Station?) {
+        showingPhone = false
         val s = current ?: RadioStations.lastPlayed(context)
-        val playing = state == RadioPlayer.State.PLAYING || state == RadioPlayer.State.BUFFERING
-        stationName.text = s?.name ?: context.getString(R.string.car_tile_radio)
-        stationDetail.text = s?.let { detail(it) } ?: context.getString(R.string.car_radio_live)
-        stationDetail.visibility = if (stationDetail.text.isNullOrBlank()) View.GONE else View.VISIBLE
-        stationState.text = when {
+        val active = radioState == RadioPlayer.State.PLAYING || radioState == RadioPlayer.State.BUFFERING
+        sourceIcon.setImageResource(R.drawable.car_ic_radio)
+        sourceIcon.imageTintList = ColorStateList.valueOf(CarUi.AMBER)
+        sourceLabel.text = context.getString(R.string.car_tile_radio).uppercase()
+        title.text = s?.name ?: context.getString(R.string.car_tile_radio)
+        subtitle.text = s?.let { detail(it) }?.ifBlank { null } ?: context.getString(R.string.car_radio_live)
+        state.text = when {
             s == null -> context.getString(R.string.car_radio_pick)
-            state == RadioPlayer.State.PLAYING -> "●  " + context.getString(R.string.car_radio_live_badge)
-            state == RadioPlayer.State.BUFFERING -> context.getString(R.string.car_radio_state_buffering)
-            state == RadioPlayer.State.ERROR -> context.getString(R.string.car_radio_state_error)
+            radioState == RadioPlayer.State.PLAYING -> "●  " + context.getString(R.string.car_radio_live_badge)
+            radioState == RadioPlayer.State.BUFFERING -> context.getString(R.string.car_radio_state_buffering)
+            radioState == RadioPlayer.State.ERROR -> context.getString(R.string.car_radio_state_error)
             else -> context.getString(R.string.car_radio_tap_play)
         }
-        stationState.setTextColor(if (state == RadioPlayer.State.ERROR) CarUi.RED else CarUi.ACCENT)
-        equalizer.playing = state == RadioPlayer.State.PLAYING
-        (playButton.getChildAt(0) as? ImageView)?.setImageResource(if (playing) R.drawable.car_ic_stop else R.drawable.car_ic_play)
+        state.setTextColor(if (radioState == RadioPlayer.State.ERROR) CarUi.RED else CarUi.ACCENT)
+        equalizer.playing = radioState == RadioPlayer.State.PLAYING
+        setPlayIcon(if (active) R.drawable.car_ic_stop else R.drawable.car_ic_play)
         val name = s?.name ?: ""
+        artIcon.visibility = View.GONE
+        artInitials.visibility = View.VISIBLE
         artInitials.text = initials(name)
-        art.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(CarImages.tintFor(name), CarUi.SURFACE)).apply {
-            cornerRadius = dp(20).toFloat()
-        }
-        if (s?.favicon != shownLogo) {
-            shownLogo = s?.favicon
-            artImage.setImageDrawable(null)
-            val base = if (s != null) CarImages.tintFor(s.name) else CarUi.APP_RADIO[1]
-            tintBackdrop(base)
-            tintCard(base)
-            CarImages.load(s?.favicon) { bmp ->
-                if (bmp == null || shownLogo != s?.favicon) return@load
-                artImage.setImageBitmap(bmp)
-                val tint = CarImages.tint(bmp)
-                tintBackdrop(tint)
-                tintCard(tint)
-            }
-        }
+        showArt("radio:" + (s?.favicon ?: ""), s?.favicon, null, if (s != null) CarImages.tintFor(s.name) else CarUi.APP_RADIO[1])
     }
 
-    private fun detail(s: Station) = listOf(s.tags, if (s.bitrate > 0) "${s.bitrate} kbps" else "").filter { it.isNotBlank() }.joinToString("  ·  ")
+    private fun renderPhone(now: NowPlaying) {
+        showingPhone = true
+        val appName = PhoneMedia.appName(context, now.packageName) ?: context.getString(R.string.car_phone_music)
+        val icon = PhoneMedia.appIcon(context, now.packageName)
+        if (icon != null) {
+            sourceIcon.imageTintList = null
+            sourceIcon.setImageDrawable(icon)
+        } else {
+            sourceIcon.setImageResource(R.drawable.car_ic_music)
+            sourceIcon.imageTintList = ColorStateList.valueOf(CarUi.ACCENT)
+        }
+        sourceLabel.text = appName.uppercase()
+        title.text = now.title.ifBlank { context.getString(R.string.car_phone_music_title) }
+        subtitle.text = now.artist.ifBlank { appName }
+        state.text = context.getString(if (now.playing) R.string.car_phone_playing else R.string.car_phone_paused)
+        state.setTextColor(CarUi.ACCENT)
+        equalizer.playing = now.playing
+        setPlayIcon(if (now.playing) R.drawable.car_ic_pause else R.drawable.car_ic_play)
+        // No cover: the app's own icon, large, on a tinted tile.
+        artInitials.visibility = View.GONE
+        artIcon.visibility = View.VISIBLE
+        if (icon != null) {
+            artIcon.imageTintList = null
+            artIcon.setImageDrawable(icon)
+        } else {
+            artIcon.setImageResource(R.drawable.car_ic_music)
+            artIcon.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        }
+        val key = "phone:" + (now.packageName ?: "") + ":" + now.title + ":" + (now.artUrl ?: "") + ":" + System.identityHashCode(now.art)
+        showArt(key, now.artUrl, now.art, CarImages.tintFor(appName))
+    }
 
-    /** The card glows in the station's colour from its top-left, over the glass. */
+    private fun setPlayIcon(res: Int) {
+        (playButton.getChildAt(0) as? ImageView)?.setImageResource(res)
+    }
+
+    /** Cover art (a bitmap, a URL, or none), and the card and screen tinted to match. */
+    private fun showArt(key: String, url: String?, bitmap: android.graphics.Bitmap?, fallback: Int) {
+        if (key == shownArt) return
+        shownArt = key
+        art.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(fallback, CarUi.SURFACE)).apply {
+            cornerRadius = dp(24).toFloat()
+        }
+        artImage.setImageDrawable(null)
+        cardBlur.setImageDrawable(null)
+        retint(fallback)
+        fun use(bmp: android.graphics.Bitmap) {
+            artImage.setImageBitmap(bmp)
+            artIcon.visibility = View.GONE
+            artInitials.visibility = View.GONE
+            // The cover, blurred, fills the card behind the text (Android 12+).
+            if (Build.VERSION.SDK_INT >= 31) {
+                cardBlur.setImageBitmap(bmp)
+                cardBlur.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(60f, 60f, android.graphics.Shader.TileMode.CLAMP))
+            }
+            retint(CarImages.tint(bmp))
+        }
+        if (bitmap != null) {
+            use(bitmap)
+            return
+        }
+        CarImages.load(url) { bmp -> if (bmp != null && shownArt == key) use(bmp) }
+    }
+
+    private fun retint(color: Int) {
+        tint = color
+        tintCard(color)
+        if (CarBackgrounds.current(context) == CarBackgrounds.Preset.AUTO) applyBackground()
+    }
+
+    /** The card glows in the colour of what's playing from its top-left, over the glass. */
     private fun tintCard(color: Int) {
-        val top = Color.argb(120, Color.red(color), Color.green(color), Color.blue(color))
-        card.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, CarUi.GLASS, CarUi.GLASS)).apply {
-            cornerRadius = dp(28).toFloat()
+        if (!::card.isInitialized) return
+        val top = Color.argb(125, Color.red(color), Color.green(color), Color.blue(color))
+        card.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, Color.parseColor("#2E1A1D21"), Color.parseColor("#661A1D21"))).apply {
+            cornerRadius = dp(32).toFloat()
             setStroke(dp(1), CarUi.GLASS_EDGE)
         }
     }
 
-    /** A soft glow of [color] from the right, over the near-black screen. */
-    private fun tintBackdrop(color: Int) {
-        val glow = Color.argb(90, Color.red(color), Color.green(color), Color.blue(color))
-        backdrop.background = GradientDrawable(GradientDrawable.Orientation.TR_BL, intArrayOf(glow, Color.parseColor("#000B0D10"), CarUi.BACKGROUND))
-    }
+    private fun detail(s: Station) = listOf(s.tags, if (s.bitrate > 0) "${s.bitrate} kbps" else "").filter { it.isNotBlank() }.joinToString("  ·  ")
 
     private fun wrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 

@@ -86,4 +86,32 @@
         <item>accessory</item>
         <item>host</item>
     </string-array>
+    <string-array name="car_background_entries">
+        <item>Aurora</item>
+        <item>Midnight</item>
+        <item>Sunset</item>
+        <item>Ocean</item>
+        <item>Forest</item>
+        <item>Graphite</item>
+        <item>Auto (colour of what plays)</item>
+        <item>My photo</item>
+    </string-array>
+    <string-array name="car_background_values">
+        <item>aurora</item>
+        <item>midnight</item>
+        <item>sunset</item>
+        <item>ocean</item>
+        <item>forest</item>
+        <item>graphite</item>
+        <item>auto</item>
+        <item>photo</item>
+    </string-array>
+    <string-array name="youtube_mode_entries">
+        <item>YouTube website (sign-in, dark)</item>
+        <item>Built-in player (no sign-in)</item>
+    </string-array>
+    <string-array name="youtube_mode_values">
+        <item>web</item>
+        <item>player</item>
+    </string-array>
 </resources>

@@ -40,9 +40,92 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        /** Settings > Car screen > Use a photo: copied in, at most full-HD, turned upright. */
+        private val pickPhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) savePhoto(uri)
+        }
+
         override fun onResume() {
             super.onResume()
             preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(prefsListener)
+            updateCarScreenSummaries()
+        }
+
+        private fun savePhoto(uri: android.net.Uri) {
+            val context = requireContext().applicationContext
+            Thread({
+                val ok = runCatching {
+                    val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+                    val bmp = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                        val longest = maxOf(info.size.width, info.size.height)
+                        if (longest > 1920) {
+                            val scale = 1920f / longest
+                            decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
+                        }
+                    }
+                    dev.caraalink.video.CarBackgrounds.photoFile(context).outputStream().use {
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it)
+                    }
+                }.isSuccess
+                activity?.runOnUiThread {
+                    if (ok) {
+                        AppSettings.setCarBackground(context, "photo")
+                        findPreference<androidx.preference.ListPreference>("car_background")?.value = "photo"
+                    }
+                    Toast.makeText(context, if (ok) "Photo set as the car background" else "Couldn't use that photo", Toast.LENGTH_SHORT).show()
+                }
+            }, "car-background").start()
+        }
+
+        private fun updateCarScreenSummaries() {
+            val context = context ?: return
+            findPreference<Preference>("youtube_account")?.summary =
+                if (dev.caraalink.youtube.YtAccount.isSignedIn()) "Signed in. Tap to sign out" else "Not signed in. Tap to sign in (on this phone)"
+            val full = dev.caraalink.BuildConfig.TOUCH_CONTROL
+            findPreference<Preference>("now_playing_access")?.summary = when {
+                full && dev.caraalink.media.PhoneMedia.hasSessionAccess(context) -> "On: Spotify, YouTube Music and any music app"
+                full -> "Tap to allow notification access (needed to see which app plays)"
+                else -> "Spotify: turn on its Device broadcast status. Tap for YouTube Music"
+            }
+        }
+
+        private fun showNowPlayingHelp() {
+            val context = requireContext()
+            if (dev.caraalink.BuildConfig.TOUCH_CONTROL) {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                return
+            }
+            android.app.AlertDialog.Builder(context)
+                .setTitle("Now playing from music apps")
+                .setMessage(
+                    "Spotify: open Spotify › Settings › (Playback / Device) › turn on \"Device broadcast status\". " +
+                        "The car Home then shows the song, artist and cover.\n\n" +
+                        "YouTube Music and other apps: Android only tells an app what other apps play when it has " +
+                        "notification access, and Play Protect blocks installing a downloaded app that asks for it in " +
+                        "Indonesia. Install the full build instead (app-full-adb from GitHub Actions) with " +
+                        "\"adb install -r app-debugTouch.apk\", then allow it here.\n\n" +
+                        "Without either, the car Home still shows \"Music on your phone\" with working buttons.",
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
+
+        private fun youtubeAccount() {
+            val context = requireContext()
+            if (!dev.caraalink.youtube.YtAccount.isSignedIn()) {
+                startActivity(Intent(context, dev.caraalink.youtube.YtSignInActivity::class.java))
+                return
+            }
+            android.app.AlertDialog.Builder(context)
+                .setTitle("YouTube account")
+                .setMessage("Sign out of YouTube on the car?")
+                .setPositiveButton("Sign out") { _, _ ->
+                    dev.caraalink.youtube.YtAccount.signOut()
+                    updateCarScreenSummaries()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         override fun onPause() {
@@ -64,6 +147,20 @@ class SettingsActivity : AppCompatActivity() {
             }
             findPreference<Preference>("car_keys_learn")?.setOnPreferenceClickListener {
                 showCarKeysDialog()
+                true
+            }
+            findPreference<Preference>("car_background_photo")?.setOnPreferenceClickListener {
+                pickPhoto.launch(
+                    androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+                true
+            }
+            findPreference<Preference>("now_playing_access")?.setOnPreferenceClickListener {
+                showNowPlayingHelp()
+                true
+            }
+            findPreference<Preference>("youtube_account")?.setOnPreferenceClickListener {
+                youtubeAccount()
                 true
             }
             updateCarKeysSummary()

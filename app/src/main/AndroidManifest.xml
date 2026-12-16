@@ -36,6 +36,12 @@
          one-click head-unit-server start. -->
     <queries>
         <package android:name="com.google.android.projection.gearhead" />
+        <!-- Music apps, so the car Home can show the icon of the one that's playing. -->
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
     </queries>
 
     <application
@@ -87,6 +93,12 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
 
+
+        <!-- Sign in to YouTube on the phone for the car's YouTube website (shared WebView cookies). -->
+        <activity
+            android:name="dev.caraalink.youtube.YtSignInActivity"
+            android:exported="false"
+            android:label="@string/yt_sign_in_title" />
 
         <service
             android:name=".service.UsbLinkForegroundService"

@@ -44,6 +44,9 @@ class CarYouTubeWebPresentation(
     private var fullscreen: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var keyboard: View? = null
+    private var voice: CarVoice? = null
+    private lateinit var progress: View
+    private lateinit var progressTrack: FrameLayout
 
     private fun dp(v: Int) = CarUi.dp(context, v)
 
@@ -81,35 +84,60 @@ class CarYouTubeWebPresentation(
                 }
 
                 override fun onHideCustomView() = exitFullscreen()
+
+                override fun onProgressChanged(view: WebView, newProgress: Int) = showProgress(newProgress)
             }
         }
         web = webView
         YtAccount.preferDarkTheme()
 
         val signedIn = YtAccount.isSignedIn()
+        // Android Auto style top bar: back, a search pill with the mic, home, and the account.
+        val pill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(4), dp(5), dp(4))
+            background = CarUi.rounded(Color.parseColor("#FF272A2E"), dp(26), Color.parseColor("#1FFFFFFF"), dp(1))
+            isClickable = true
+            setOnClickListener { openKeyboard() }
+            addView(android.widget.ImageView(context).apply {
+                setImageResource(R.drawable.car_ic_search)
+                imageTintList = android.content.res.ColorStateList.valueOf(CarUi.MUTED)
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(CarUi.text(context, context.getString(R.string.car_yt_search_hint), 18f, CarUi.MUTED).apply { maxLines = 1 },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) })
+            addView(CarUi.iconButton(context, R.drawable.car_ic_mic, 44, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, 22) { startVoice() })
+        }
+        val account = FrameLayout(context).apply {
+            addView(CarUi.iconButton(context, R.drawable.car_ic_account, 48, CarUi.circle(CarUi.GLASS), if (signedIn) CarUi.TEXT else CarUi.MUTED, 28) {
+                web?.loadUrl(if (signedIn) ACCOUNT_URL else HOME_URL)
+                if (!signedIn) toast(R.string.car_yt_sign_in_hint)
+            })
+            // Green dot: signed in.
+            if (signedIn) addView(View(context).apply { background = CarUi.circle(Color.parseColor("#81C995")) },
+                FrameLayout.LayoutParams(dp(12), dp(12), Gravity.TOP or Gravity.END).apply { topMargin = dp(4); rightMargin = dp(4) })
+        }
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#0F0F0F"))
-            setPadding(dp(14), dp(8), dp(16), dp(8))
+            setPadding(dp(14), dp(10), dp(16), dp(8))
             addView(CarUi.iconButton(context, R.drawable.car_ic_back, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { back() })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(CarUi.text(context, context.getString(R.string.car_tile_youtube), 20f, CarUi.TEXT, bold = true))
-                addView(CarUi.text(
-                    context,
-                    context.getString(if (signedIn) R.string.car_yt_signed_in else R.string.car_yt_sign_in_hint),
-                    12f, if (signedIn) CarUi.ACCENT else CarUi.MUTED,
-                ).apply { maxLines = 1 })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14) })
+            addView(pill, LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(12); rightMargin = dp(12) })
             addView(CarUi.iconButton(context, R.drawable.car_ic_home, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { web?.loadUrl(HOME_URL) })
-            addView(CarUi.button(context, context.getString(R.string.car_search), primary = true, icon = R.drawable.car_ic_search) { openKeyboard() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
+            addView(account, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
+        }
+        // Thin loading line under the bar, like Android Auto's.
+        progress = View(context).apply { background = CarUi.rounded(CarUi.ACCENT, dp(2)) }
+        progressTrack = FrameLayout(context).apply {
+            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            addView(progress, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0F0F0F"))
             addView(header)
+            addView(progressTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
             addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         val rail = CarUi.rail(context, CarUi.Rail.YOUTUBE, onHome = onHome, onAa = onOpenAa, onYouTube = { web?.loadUrl(HOME_URL) }, onRadio = onOpenRadio)
@@ -121,6 +149,10 @@ class CarYouTubeWebPresentation(
 
     /** Car Back: keyboard, full screen, then a step back in YouTube; false when there's nowhere to go. */
     override fun back(): Boolean {
+        if (voice?.isOpen == true) {
+            voice?.close()
+            return true
+        }
         if (keyboard != null) {
             closeKeyboard()
             return true
@@ -147,13 +179,39 @@ class CarYouTubeWebPresentation(
 
     private fun openKeyboard() {
         if (keyboard != null) return
-        val kb = CarKeyboard(context, onClose = { closeKeyboard() }) { query ->
+        val kb = CarKeyboard(context, onClose = { closeKeyboard() }, onVoice = { closeKeyboard(); startVoice() }) { query ->
             closeKeyboard()
-            if (query.isBlank()) return@CarKeyboard
-            web?.loadUrl("https://m.youtube.com/results?search_query=" + Uri.encode(query.trim()))
+            search(query)
         }
         keyboard = kb.view
         root.addView(kb.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun search(query: String) {
+        if (query.isBlank()) return
+        web?.loadUrl("https://m.youtube.com/results?search_query=" + Uri.encode(query.trim()))
+    }
+
+    /** Say what to look for (the phone's microphone); the results open as with typing. */
+    private fun startVoice() {
+        val v = voice ?: CarVoice(context, root, logger) { said -> search(said) }.also { voice = it }
+        v.start()
+    }
+
+    private fun showProgress(p: Int) {
+        if (!::progress.isInitialized) return
+        val w = progressTrack.width
+        progress.layoutParams = FrameLayout.LayoutParams(if (p >= 100) 0 else w * p.coerceIn(5, 100) / 100, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    /** A short line over the page, gone by itself. */
+    private fun toast(res: Int) {
+        val t = CarUi.text(context, context.getString(res), 16f, CarUi.TEXT, bold = true).apply {
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            background = CarUi.rounded(Color.parseColor("#F22B2F34"), dp(22))
+        }
+        root.addView(t, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(28) })
+        root.postDelayed({ root.removeView(t) }, 4_000)
     }
 
     private fun closeKeyboard() {
@@ -162,6 +220,8 @@ class CarYouTubeWebPresentation(
     }
 
     override fun onStop() {
+        voice?.close()
+        voice = null
         // Gone from the car: stop the video and free the renderer; the sign-in stays in the cookies.
         web?.let { w ->
             runCatching {
@@ -178,6 +238,7 @@ class CarYouTubeWebPresentation(
 
     private companion object {
         const val HOME_URL = "https://m.youtube.com/"
+        const val ACCOUNT_URL = "https://m.youtube.com/feed/account"
     }
 }
 

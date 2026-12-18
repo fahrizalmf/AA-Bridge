@@ -174,7 +174,7 @@ class CarRadioPresentation(
         }
         favButton = CarUi.iconButton(context, R.drawable.car_ic_favorite_border, 44, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 22) { toggleFavorite() }
         return FrameLayout(context).apply {
-            background = CarUi.glass(context, 28)
+            background = CarUi.card(context)
             addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(favButton, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply { topMargin = dp(12); rightMargin = dp(12) })
         }
@@ -357,20 +357,27 @@ class CarRadioPresentation(
 
     private fun openKeyboard() {
         if (keyboard != null) return
-        val kb = CarKeyboard(context, onClose = { closeKeyboard() }) { query ->
+        val kb = CarKeyboard(context, onClose = { closeKeyboard() }, onVoice = {
             closeKeyboard()
-            if (query.isBlank()) return@CarKeyboard
-            searchLabel = context.getString(R.string.car_radio_results_for, query.trim())
-            showTab(Tab.SEARCH, emptyList())
-            list.removeAllViews()
-            list.addView(CarUi.text(context, context.getString(R.string.car_radio_searching), 18f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
-            Thread({
-                val found = RadioStations.search(query, logger)
-                main.post { showTab(Tab.SEARCH, found) }
-            }, "radio-search").apply { isDaemon = true }.start()
+            CarVoice(context, root, logger) { said -> searchStations(said.trim()) }.start()
+        }) { query ->
+            closeKeyboard()
+            searchStations(query)
         }
         keyboard = kb.view
         root.addView(kb.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun searchStations(query: String) {
+        if (query.isBlank()) return
+        searchLabel = context.getString(R.string.car_radio_results_for, query.trim())
+        showTab(Tab.SEARCH, emptyList())
+        list.removeAllViews()
+        list.addView(CarUi.text(context, context.getString(R.string.car_radio_searching), 18f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
+        Thread({
+            val found = RadioStations.search(query, logger)
+            main.post { showTab(Tab.SEARCH, found) }
+        }, "radio-search").apply { isDaemon = true }.start()
     }
 
     private fun closeKeyboard() {

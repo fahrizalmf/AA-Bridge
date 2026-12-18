@@ -27,6 +27,7 @@ import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.R
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.connection.CarLink
+import dev.caraalink.connection.LanStep
 import dev.caraalink.connection.WirelessPhase
 import dev.caraalink.diagnostics.AdbHandshakeProbe
 import dev.caraalink.diagnostics.DiagnosticLogger
@@ -167,6 +168,7 @@ class UsbLinkForegroundService : Service() {
                 else AppSettings.lanMode(this),
             )
             ACTION_START_MIRROR -> startMirror(intent)
+            ACTION_RECONNECT -> reconnectNow()
             ACTION_CAR_APP -> {
                 val app = when (intent.getStringExtra(EXTRA_CAR_APP)) {
                     CAR_APP_YOUTUBE -> dev.caraalink.video.CarDisplay.Mode.YOUTUBE
@@ -450,8 +452,11 @@ class UsbLinkForegroundService : Service() {
         startWirelessSession(fresh = true)
         startHotspotFinder()
         lanMissing = 0
+        lanSeen = false
         handler.removeCallbacks(lanWatch)
         handler.postDelayed(lanWatch, 60_000)
+        handler.removeCallbacks(lanStepPoll)
+        handler.post(lanStepPoll)
         // Bounded either way, so opening the app at home doesn't search all day: longer with auto-reconnect.
         val searchMs = if (AppSettings.autoReconnect(this)) LAN_SEARCH_MS else HOTSPOT_SEARCH_MS
         hotspotDeadline = android.os.SystemClock.elapsedRealtime() + searchMs
@@ -524,6 +529,7 @@ class UsbLinkForegroundService : Service() {
 
         override fun onCarReachable(host: String, local: InetAddress?) {
             carHost = host to local
+            if (isHotspot) ConnectionStateHolder.update { it.copy(lanStep = LanStep.CAR_FOUND, lanHost = host) }
             if (ConnectionStateHolder.snapshot.wireless == WirelessPhase.SEARCHING) {
                 ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.CONNECTING) }
                 armWirelessTimeout(CONNECT_TIMEOUT_MS) { onAttemptFailed() }
@@ -675,6 +681,40 @@ class UsbLinkForegroundService : Service() {
     }
 
     private var lanMissing = 0
+    /** The hotspot/Wi-Fi was up at some point of this search (so it going away means the drive is over). */
+    private var lanSeen = false
+
+    /** Every 2 s while looking: is the hotspot up yet? For the phone's checklist. */
+    private val lanStepPoll = object : Runnable {
+        override fun run() {
+            if (stopping || !isHotspot || wirelessTarget == null) return
+            val up = HotspotFinder.hasLocalNetwork(lanMode == AppSettings.LanMode.SAME_WIFI)
+            if (up) lanSeen = true
+            if (carHost == null) {
+                val step = if (up) LanStep.WAITING_FOR_CAR else LanStep.NO_NETWORK
+                if (ConnectionStateHolder.snapshot.lanStep != step) ConnectionStateHolder.update { it.copy(lanStep = step, lanHost = null) }
+            }
+            handler.postDelayed(this, 2_000)
+        }
+    }
+
+    /**
+     * The phone's Reconnect: drop whatever the wireless link is doing and start over at once, beginning
+     * with the head unit's last address (no waiting for timeouts, no Wi-Fi toggling on the car).
+     */
+    private fun reconnectNow() {
+        // Started with startForegroundService: be in the foreground whatever happens next.
+        startForegroundWithMic(wireless = true)
+        if (ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
+            wirelessLog.log("reconnect ignored: cable session active")
+            return
+        }
+        wirelessLog.log("reconnect requested on the phone")
+        val direct = wirelessTarget?.takeIf { !isHotspot }
+        val mode = if (isHotspot) lanMode else AppSettings.lanMode(this)
+        closeWireless(disconnect = false)
+        if (direct != null) beginWireless(direct) else beginHotspot(mode)
+    }
 
     /** Once a minute: no hotspot/Wi-Fi address twice in a row means the car is gone for now; stop searching. */
     private val lanWatch = object : Runnable {
@@ -682,7 +722,7 @@ class UsbLinkForegroundService : Service() {
             if (stopping || !isHotspot) return
             if (HotspotFinder.hasLocalNetwork(lanMode == AppSettings.LanMode.SAME_WIFI)) {
                 lanMissing = 0
-            } else if (++lanMissing >= 2 && carHost == null) {
+            } else if (lanSeen && ++lanMissing >= 2 && carHost == null) {
                 wirelessLog.log("no ${if (lanMode == AppSettings.LanMode.SAME_WIFI) "Wi-Fi" else "hotspot"} for 2 minutes -- stopping the search")
                 endWireless(WirelessPhase.IDLE)
                 return
@@ -701,6 +741,8 @@ class UsbLinkForegroundService : Service() {
     private fun closeWireless(disconnect: Boolean) {
         cancelWirelessTimeout()
         handler.removeCallbacks(lanWatch)
+        handler.removeCallbacks(lanStepPoll)
+        ConnectionStateHolder.update { it.copy(lanStep = null, lanHost = null) }
         releaseWifiLock()
         hotspotFinder?.stop()
         hotspotFinder = null
@@ -919,6 +961,8 @@ class UsbLinkForegroundService : Service() {
         const val ACTION_START_MIRROR = "dev.caraalink.service.action.START_MIRROR"
         /** Opens YouTube or Radio on the car screen ([EXTRA_CAR_APP]). */
         const val ACTION_CAR_APP = "dev.caraalink.service.action.CAR_APP"
+        /** The phone's Reconnect button: start the hotspot / same Wi-Fi connection over right away. */
+        const val ACTION_RECONNECT = "dev.caraalink.service.action.RECONNECT"
         const val EXTRA_CAR_APP = "car_app"
         const val CAR_APP_YOUTUBE = "youtube"
         const val CAR_APP_RADIO = "radio"

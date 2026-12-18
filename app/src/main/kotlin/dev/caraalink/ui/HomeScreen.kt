@@ -56,6 +56,7 @@ import dev.caraalink.aa.AndroidAutoServer
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.connection.ConnectionStateHolder
+import dev.caraalink.connection.LanStep
 import dev.caraalink.connection.WirelessPhase
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.service.UsbLinkForegroundService
@@ -170,7 +171,38 @@ fun startHotspot(context: Context, mode: AppSettings.LanMode = AppSettings.lanMo
     )
 }
 
+/** The phone's Reconnect: the service starts hotspot / same Wi-Fi over right away, last address first. */
+fun reconnect(context: Context) {
+    context.startForegroundService(Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_RECONNECT))
+}
+
+/**
+ * Hotspot in one tap: start looking for the head unit and, if the phone's hotspot is still off, open the
+ * hotspot settings; AA Bridge carries on by itself as soon as it's on.
+ */
+fun connectViaHotspot(context: Context) {
+    startHotspot(context, AppSettings.LanMode.HOTSPOT)
+    if (!dev.caraalink.wireless.HotspotFinder.hasLocalNetwork(false)) {
+        Toast.makeText(context, R.string.home_hotspot_turn_on_toast, Toast.LENGTH_LONG).show()
+        openHotspotSettings(context)
+    }
+}
+
+/** The phone's hotspot page; the screen's name differs by maker, so a few are tried. */
+fun openHotspotSettings(context: Context) {
+    val tries = listOf(
+        Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"),
+        Intent().setClassName("com.android.settings", "com.android.settings.Settings\$TetherSettingsActivity"),
+        Intent("android.settings.TETHER_SETTINGS"),
+        Intent(Settings.ACTION_WIRELESS_SETTINGS),
+    )
+    for (i in tries) {
+        if (runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+}
+
 private fun retryWireless(context: Context, connection: ConnectionSnapshot) {
+    if (connection.lanStep != null || AppSettings.lanLastUsed(context)) return reconnect(context)
     val car = carToRetry(connection, AppSettings.wirelessCar(context))
     startWireless(context, car?.address, car?.name)
 }
@@ -326,21 +358,38 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
         HomeState.READY -> {
             // Head units that join a shared network: the phone's hotspot, or the same Wi-Fi as the phone.
             LanTile(R.drawable.ic_wifi, R.string.home_connect_hotspot, R.string.home_connect_hotspot_hint) {
-                startHotspot(context, AppSettings.LanMode.HOTSPOT)
+                connectViaHotspot(context)
             }
             Spacer(Modifier.height(8.dp))
             LanTile(R.drawable.ic_wifi, R.string.home_connect_same_wifi, R.string.home_connect_same_wifi_hint) {
                 startHotspot(context, AppSettings.LanMode.SAME_WIFI)
             }
             BatteryTile()
+            PermissionTiles()
             DashLink(stringResource(R.string.home_connect_wifi_direct), onOpenNearby)
         }
-        HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
+        HomeState.SEARCHING, HomeState.CONNECTING -> {
+            if (connection.lanStep != null) {
+                LanChecklist(connection)
+                Spacer(Modifier.height(10.dp))
+                GlowButton(stringResource(R.string.home_reconnect), { reconnect(context) })
+                Spacer(Modifier.height(4.dp))
+                DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
+            } else {
+                DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
+            }
+        }
         HomeState.CONNECTED -> {
             CarAppsRow()
+            PermissionTiles()
             Spacer(Modifier.height(12.dp))
             MirrorControls()
-            if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
+            if (connection.link == CarLink.WIRELESS) {
+                // Picture frozen or sound gone: start over without touching the car's Wi-Fi.
+                Spacer(Modifier.height(8.dp))
+                LanTile(R.drawable.ic_wifi, R.string.home_reconnect, R.string.home_reconnect_hint) { reconnect(context) }
+                DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
+            }
         }
         HomeState.NEEDS_TAP -> AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
         HomeState.NOT_FOUND -> {
@@ -417,6 +466,122 @@ private fun LanTile(icon: Int, title: Int, hint: Int, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(title), color = Dash.Text, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(stringResource(hint), color = Dash.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * What voice search and "now playing" need and don't have yet: the microphone (asked here, on the
+ * phone, since the car can't show Android's prompt) and, in the full build, notification access.
+ */
+@Composable
+private fun PermissionTiles() {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var micOk by remember { mutableStateOf(true) }
+    var nowPlayingOk by remember { mutableStateOf(true) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            micOk = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            nowPlayingOk = !dev.caraalink.BuildConfig.TOUCH_CONTROL || dev.caraalink.media.PhoneMedia.hasSessionAccess(context)
+        }
+    }
+    val askMic = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> micOk = granted }
+    if (!micOk) {
+        Spacer(Modifier.height(8.dp))
+        LanTile(R.drawable.car_ic_mic, R.string.home_mic_title, R.string.home_mic_hint) { askMic.launch(android.Manifest.permission.RECORD_AUDIO) }
+    }
+    if (!nowPlayingOk) {
+        Spacer(Modifier.height(8.dp))
+        LanTile(R.drawable.car_ic_music, R.string.home_now_playing_title, R.string.home_now_playing_hint) {
+            runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        }
+    }
+}
+
+/**
+ * Hotspot / same Wi-Fi, step by step: is the phone's network up, has the head unit joined it, is it
+ * connecting. Each step says what to do when it's the one holding things up.
+ */
+@Composable
+private fun LanChecklist(connection: ConnectionSnapshot) {
+    val context = LocalContext.current
+    val step = connection.lanStep ?: return
+    val sameWifi = AppSettings.lanMode(context) == AppSettings.LanMode.SAME_WIFI
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Dash.Tile)
+            .border(1.dp, Dash.TileBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        val networkUp = step != LanStep.NO_NETWORK
+        ChecklistRow(
+            1, done = networkUp, active = !networkUp,
+            title = stringResource(if (sameWifi) R.string.lan_step_wifi else R.string.lan_step_hotspot),
+            hint = if (networkUp) null else stringResource(if (sameWifi) R.string.lan_step_wifi_hint else R.string.lan_step_hotspot_hint),
+            action = if (!networkUp && !sameWifi) stringResource(R.string.lan_open_hotspot) else null,
+            onAction = { openHotspotSettings(context) },
+        )
+        ChecklistRow(
+            2, done = step == LanStep.CAR_FOUND, active = step == LanStep.WAITING_FOR_CAR,
+            title = stringResource(R.string.lan_step_car),
+            hint = if (step == LanStep.WAITING_FOR_CAR) stringResource(if (sameWifi) R.string.lan_step_car_wifi_hint else R.string.lan_step_car_hint)
+            else connection.lanHost?.let { stringResource(R.string.lan_step_car_found, it) },
+        )
+        ChecklistRow(
+            3, done = false, active = step == LanStep.CAR_FOUND,
+            title = stringResource(R.string.lan_step_connect),
+            hint = if (step == LanStep.CAR_FOUND) stringResource(R.string.lan_step_connect_hint) else null,
+        )
+        if (!sameWifi) {
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.lan_tip), color = Dash.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun ChecklistRow(
+    number: Int,
+    done: Boolean,
+    active: Boolean,
+    title: String,
+    hint: String?,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+        val fill = when {
+            done -> Dash.Teal
+            active -> Dash.Amber
+            else -> Dash.Track
+        }
+        Box(Modifier.size(26.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+            Text(
+                if (done) "✓" else number.toString(),
+                color = if (done || active) Dash.OnAccent else Dash.Muted,
+                fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (done || active) Dash.Text else Dash.Muted, style = MaterialTheme.typography.titleSmall)
+            if (hint != null) Text(hint, color = Dash.Muted, style = MaterialTheme.typography.bodySmall)
+            if (action != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    action,
+                    color = Dash.Teal,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Dash.GlowTeal).clickable(onClick = onAction)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }

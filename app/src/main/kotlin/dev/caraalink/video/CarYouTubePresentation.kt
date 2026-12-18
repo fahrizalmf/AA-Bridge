@@ -100,6 +100,7 @@ class CarYouTubePresentation(
     }
 
     override fun onStop() {
+        voice?.close()
         closePlayer()
         work.shutdownNow()
         super.onStop()
@@ -107,6 +108,10 @@ class CarYouTubePresentation(
 
     /** Car Back: player -> list, keyboard -> list; on the list it goes Home (false). */
     override fun back(): Boolean {
+        if (voice?.isOpen == true) {
+            voice?.close()
+            return true
+        }
         if (keyboard != null) {
             closeKeyboard()
             return true
@@ -140,7 +145,9 @@ class CarYouTubePresentation(
                 addView(section)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) })
             addView(CarUi.button(context, context.getString(R.string.car_yt_trending), icon = R.drawable.car_ic_home) { loadTrending() })
-            addView(CarUi.iconButton(context, R.drawable.car_ic_search, 48, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, 24) { openKeyboard() },
+            addView(CarUi.iconButton(context, R.drawable.car_ic_search, 48, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, 24) { openKeyboard() },
+                LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
+            addView(CarUi.iconButton(context, R.drawable.car_ic_mic, 48, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, 24) { startVoice() },
                 LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
         }
         addView(header)
@@ -241,12 +248,19 @@ class CarYouTubePresentation(
 
     private fun openKeyboard() {
         if (keyboard != null) return
-        val kb = CarKeyboard(context, onClose = { closeKeyboard() }) { query ->
+        val kb = CarKeyboard(context, onClose = { closeKeyboard() }, onVoice = { closeKeyboard(); startVoice() }) { query ->
             closeKeyboard()
             if (query.isNotBlank()) search(query.trim())
         }
         keyboard = kb.view
         root.addView(kb.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private var voice: CarVoice? = null
+
+    private fun startVoice() {
+        val v = voice ?: CarVoice(context, root, logger) { said -> search(said.trim()) }.also { voice = it }
+        v.start()
     }
 
     private fun closeKeyboard() {

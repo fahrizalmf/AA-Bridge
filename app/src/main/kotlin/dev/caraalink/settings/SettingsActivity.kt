@@ -103,8 +103,9 @@ class SettingsActivity : AppCompatActivity() {
                         "The car Home then shows the song, artist and cover.\n\n" +
                         "YouTube Music and other apps: Android only tells an app what other apps play when it has " +
                         "notification access, and Play Protect blocks installing a downloaded app that asks for it in " +
-                        "Indonesia. Install the full build instead (app-full-adb from GitHub Actions) with " +
-                        "\"adb install -r app-debugTouch.apk\", then allow it here.\n\n" +
+                        "Indonesia when it comes from a browser, chat app or file manager. Install the full build instead " +
+                        "(app-full-adb from GitHub Actions) from a computer with \"adb install -r app-debugTouch.apk\" " +
+                        "(not blocked), then come back here and allow notification access.\n\n" +
                         "Without either, the car Home still shows \"Music on your phone\" with working buttons.",
                 )
                 .setPositiveButton("OK", null)

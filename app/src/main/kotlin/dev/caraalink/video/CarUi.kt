@@ -21,26 +21,32 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Look of the car screens, in the spirit of Android Auto's own dark UI: near-black background, a rail on
- * the left with the clock and the apps, round app icons, and see-through "glass" panels (white at ~12%
- * with a hairline edge) over a soft coloured backdrop. Big targets for a touchscreen at arm's length.
- * The phone app itself stays light.
+ * Look of the car screens, after today's Android Auto ("Coolwalk"): a black taskbar down the left with
+ * the clock, the apps as coloured round icons (the open one marked) and the phone's battery; content in
+ * solid dark rounded cards over a black (or the owner's chosen) background; Material 3 dark colours; medium
+ * weight type. Big targets for a touchscreen at arm's length. The phone app itself stays light.
  */
 object CarUi {
-    val BACKGROUND = Color.parseColor("#0B0D10")
-    val SURFACE = Color.parseColor("#1A1D21")
-    /** See-through panel fill and its edge. */
-    val GLASS = Color.parseColor("#1FFFFFFF")
-    val GLASS_STRONG = Color.parseColor("#33FFFFFF")
-    val GLASS_EDGE = Color.parseColor("#29FFFFFF")
+    val BACKGROUND = Color.parseColor("#000000")
+    val SURFACE = Color.parseColor("#1E1F23")
+    /** Cards: the dark tonal surface, a touch see-through so the background's colour shows at the edges. */
+    val CARD = Color.parseColor("#EB1B1C20")
+    /** Controls and rows on a card, and its (very faint) edge. */
+    val GLASS = Color.parseColor("#F02A2C31")
+    val GLASS_STRONG = Color.parseColor("#FF383B41")
+    val GLASS_EDGE = Color.parseColor("#14FFFFFF")
     val BORDER = GLASS_EDGE
-    val TEXT = Color.parseColor("#F1F3F4")
+    val TEXT = Color.parseColor("#E8EAED")
     val MUTED = Color.parseColor("#9AA0A6")
-    val ACCENT = Color.parseColor("#8AB4F8")
-    val ON_ACCENT = Color.parseColor("#0B1A33")
-    val ACCENT_SOFT = Color.parseColor("#338AB4F8")
+    /** Material 3 dark primary (Android Auto's blue) and what goes on it. */
+    val ACCENT = Color.parseColor("#A8C7FA")
+    val ON_ACCENT = Color.parseColor("#062E6F")
+    val ACCENT_SOFT = Color.parseColor("#33A8C7FA")
     val AMBER = Color.parseColor("#FDD663")
-    val RED = Color.parseColor("#F28B82")
+    val RED = Color.parseColor("#F2B8B5")
+
+    /** Medium weight, like Android Auto's titles (Roboto Medium on phones). */
+    val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     // App icon discs: two-stop gradients, top-left to bottom-right.
     val APP_AA = intArrayOf(Color.parseColor("#4F8EF7"), Color.parseColor("#1A56C8"))
@@ -60,8 +66,8 @@ object CarUi {
 
     fun screenHeightDp(context: Context): Int = context.resources.displayMetrics.let { (it.heightPixels / it.density).toInt() }
 
-    /** Width of the rail down the left. */
-    const val RAIL_DP = 88
+    /** Width of the taskbar down the left. */
+    const val RAIL_DP = 84
 
     fun rounded(color: Int, radiusPx: Int, stroke: Int? = null, strokePx: Int = 0) = GradientDrawable().apply {
         setColor(color)
@@ -69,8 +75,11 @@ object CarUi {
         if (stroke != null) setStroke(strokePx, stroke)
     }
 
-    /** A see-through panel: [GLASS] fill, [GLASS_EDGE] hairline. */
+    /** A tonal panel or control: [GLASS] fill, the faintest edge. */
     fun glass(context: Context, radiusDp: Int = 24, fill: Int = GLASS) = rounded(fill, dp(context, radiusDp), GLASS_EDGE, dp(context, 1))
+
+    /** A dashboard card, Android Auto style: solid dark, 28 dp corners, no visible border. */
+    fun card(context: Context, radiusDp: Int = 28, fill: Int = CARD) = rounded(fill, dp(context, radiusDp))
 
     fun circle(colors: IntArray) = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply { shape = GradientDrawable.OVAL }
 
@@ -80,7 +89,7 @@ object CarUi {
         text = value
         textSize = sizeSp
         setTextColor(color)
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        if (bold) typeface = MEDIUM
         includeFontPadding = false
     }
 
@@ -102,7 +111,7 @@ object CarUi {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         setPadding(dp(context, 18), dp(context, 10), dp(context, 18), dp(context, 10))
-        background = if (primary) rounded(ACCENT, dp(context, 40)) else glass(context, 40)
+        background = if (primary) rounded(ACCENT, dp(context, 40)) else rounded(GLASS_STRONG, dp(context, 40))
         isClickable = true
         setOnClickListener { onClick() }
         val fg = if (primary) ON_ACCENT else TEXT
@@ -135,8 +144,8 @@ object CarUi {
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16))
-            background = glass(context, 24)
+            setPadding(dp(context, 16), dp(context, 18), dp(context, 16), dp(context, 18))
+            background = card(context)
             isClickable = true
             setOnClickListener { onClick() }
             addView(FrameLayout(context).apply {
@@ -155,8 +164,9 @@ object CarUi {
     enum class Rail { HOME, AA, YOUTUBE, RADIO }
 
     /**
-     * The strip down the left of every car screen, like Android Auto's: the time on top, then Home,
-     * Android Auto, YouTube and Radio. The current one sits in a lighter disc. A null action hides its icon.
+     * The taskbar down the left of every car screen, like Android Auto's: the time on top, Home, then the
+     * apps as their own coloured round icons, the open one marked with a bar beside it, and the phone's
+     * battery at the bottom. A null action hides that app.
      */
     fun rail(
         context: Context,
@@ -168,8 +178,8 @@ object CarUi {
     ): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, dp(context, 16), 0, dp(context, 16))
-        setBackgroundColor(Color.parseColor("#59000000"))
+        setPadding(0, dp(context, 18), 0, dp(context, 14))
+        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.BLACK, Color.BLACK, Color.parseColor("#FF0C0D0F")))
         addView(clock(context))
         for ((which, icon, action) in listOf(
             Triple(Rail.HOME, R.drawable.car_ic_home, onHome),
@@ -179,15 +189,59 @@ object CarUi {
         )) {
             if (action == null) continue
             val on = which == current
-            addView(
-                iconButton(context, icon, 56, if (on) circle(GLASS_STRONG) else null, if (on) ACCENT else TEXT, 28) { action() },
-                LinearLayout.LayoutParams(dp(context, 56), dp(context, 56)).apply { topMargin = dp(context, 14) },
-            )
+            val colors = when (which) {
+                Rail.HOME -> null
+                Rail.AA -> APP_AA
+                Rail.YOUTUBE -> APP_VIDEO
+                Rail.RADIO -> APP_RADIO
+            }
+            val button = if (colors == null) {
+                iconButton(context, icon, 52, if (on) circle(GLASS_STRONG) else circle(GLASS), if (on) ACCENT else TEXT, 26) { action() }
+            } else {
+                iconButton(context, icon, 52, circle(colors), Color.WHITE, 26) { action() }.apply { alpha = if (on) 1f else 0.82f }
+            }
+            addView(FrameLayout(context).apply {
+                addView(button, FrameLayout.LayoutParams(dp(context, 52), dp(context, 52), Gravity.CENTER))
+                // The open app: a short bar on the left edge, as on Android Auto's taskbar.
+                if (on) addView(View(context).apply { background = rounded(ACCENT, dp(context, 3)) },
+                    FrameLayout.LayoutParams(dp(context, 4), dp(context, 26), Gravity.CENTER_VERTICAL or Gravity.START))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 56)).apply { topMargin = dp(context, 14) })
         }
+        addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+        addView(battery(context))
+    }
+
+    /** The phone's battery, small, at the foot of the taskbar. */
+    private fun battery(context: Context): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        val icon = ImageView(context).apply {
+            setImageResource(R.drawable.car_ic_battery)
+            imageTintList = ColorStateList.valueOf(MUTED)
+        }
+        val label = text(context, "", 13f, MUTED, bold = true).apply { gravity = Gravity.CENTER }
+        addView(icon, LinearLayout.LayoutParams(dp(context, 20), dp(context, 20)))
+        addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 2) })
+        val main = Handler(Looper.getMainLooper())
+        val tick = object : Runnable {
+            override fun run() {
+                val level = runCatching {
+                    context.getSystemService(android.os.BatteryManager::class.java)
+                        ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+                }.getOrDefault(-1)
+                label.text = if (level in 0..100) "$level%" else ""
+                visibility = if (level in 0..100) View.VISIBLE else View.GONE
+                main.postDelayed(this, 60_000)
+            }
+        }
+        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = tick.run()
+            override fun onViewDetachedFromWindow(v: View) = main.removeCallbacks(tick)
+        })
     }
 
     /** HH:mm, refreshed while on screen. */
-    private fun clock(context: Context): TextView = text(context, "", 20f, TEXT, bold = true).apply {
+    private fun clock(context: Context): TextView = text(context, "", 22f, TEXT, bold = true).apply {
         gravity = Gravity.CENTER
         val main = Handler(Looper.getMainLooper())
         val format = SimpleDateFormat("HH:mm", Locale.getDefault())

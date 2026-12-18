@@ -98,13 +98,14 @@ class CarHomePresentation(
         val widthDp = CarUi.screenWidthDp(context)
         heightDp = CarUi.screenHeightDp(context).coerceAtLeast(400)
         compact = widthDp < 860
-        val contentDp = widthDp - CarUi.RAIL_DP - 60
+        val contentDp = widthDp - CarUi.RAIL_DP - 32 - 16
         background = FrameLayout(context)
+        // A dashboard of cards, as on Android Auto: greeting and apps on the left, the media card on the right.
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(32), dp(26), dp(28), dp(26))
-            addView(left((contentDp * 0.5f).toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f))
-            addView(nowPlaying(((contentDp * 0.5f).toInt() - 22)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f).apply { leftMargin = dp(22) })
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(left((contentDp * 0.55f).toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.55f))
+            addView(nowPlaying((contentDp * 0.45f).toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.45f).apply { leftMargin = dp(16) })
         }
         val rail = CarUi.rail(context, CarUi.Rail.HOME, onHome = {}, onAa = onOpenAa, onYouTube = onOpenYouTube, onRadio = onOpenRadio)
         setContentView(CarUi.withRail(context, rail, content, background))
@@ -134,48 +135,55 @@ class CarHomePresentation(
 
     private fun left(columnDp: Int): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        val top = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                greetingLine = CarUi.text(context, "", if (compact) 20f else 24f, Color.argb(210, 241, 243, 244)).apply { maxLines = 1 }
-                nameLine = CarUi.text(context, "", if (compact) 34f else 44f, CarUi.TEXT, bold = true).apply {
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    letterSpacing = -0.01f
-                }
-                addView(greetingLine)
-                addView(nameLine, wrap().apply { topMargin = dp(2) })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(CarUi.iconButton(context, R.drawable.car_ic_palette, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) {
-                CarBackgrounds.next(context)
-                applyBackground()
-            })
+        // Greeting card: "Selamat sore," / the name, the date, today's odd-even day, and the background button.
+        val greeting = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(28), dp(24), dp(20), dp(22))
+            background = CarUi.card(context)
+            val top = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    greetingLine = CarUi.text(context, "", if (compact) 19f else 22f, CarUi.MUTED).apply { maxLines = 1 }
+                    nameLine = CarUi.text(context, "", if (compact) 34f else 42f, CarUi.TEXT, bold = true).apply {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        letterSpacing = -0.015f
+                    }
+                    addView(greetingLine)
+                    addView(nameLine, wrap().apply { topMargin = dp(4) })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(CarUi.iconButton(context, R.drawable.car_ic_palette, 46, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 22) {
+                    CarBackgrounds.next(context)
+                    applyBackground()
+                })
+            }
+            addView(top)
+            date = CarUi.text(context, "", 17f, CarUi.MUTED).apply { maxLines = 1 }
+            addView(date, wrap().apply { topMargin = dp(10) })
+            addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+            oddEven = CarUi.text(context, "", 17f, CarUi.TEXT, bold = true).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(9), dp(18), dp(9))
+            }
+            addView(oddEven, wrap())
         }
-        addView(top)
-        date = CarUi.text(context, "", 18f, CarUi.MUTED).apply { maxLines = 1 }
-        addView(date, wrap().apply { topMargin = dp(14) })
-        oddEven = CarUi.text(context, "", 18f, CarUi.TEXT, bold = true).apply {
+        addView(greeting, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Apps card: Android Auto, YouTube, Radio, evenly spaced.
+        val iconDp = ((columnDp - 40) / 3 - 24).coerceIn(64, 92)
+        val apps = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(18), dp(8))
-        }
-        addView(oddEven, wrap().apply { topMargin = dp(12) })
-        addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-        val gap = if (compact) 14 else 24
-        val iconDp = ((columnDp - 2 * gap) / 3 - 6).coerceIn(68, 108)
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
+            setPadding(dp(8), dp(16), dp(8), dp(14))
+            background = CarUi.card(context)
             listOf(
                 CarUi.appIcon(context, R.drawable.car_ic_car, CarUi.APP_AA, context.getString(R.string.car_tile_aa), iconDp, onOpenAa),
                 CarUi.appIcon(context, R.drawable.car_ic_video, CarUi.APP_VIDEO, context.getString(R.string.car_tile_youtube), iconDp, onOpenYouTube),
                 CarUi.appIcon(context, R.drawable.car_ic_radio, CarUi.APP_RADIO, context.getString(R.string.car_tile_radio), iconDp, onOpenRadio),
-            ).forEachIndexed { i, app ->
-                addView(app, wrap().apply { if (i > 0) leftMargin = dp(gap) })
-            }
+            ).forEach { app -> addView(app, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
         }
-        addView(row)
+        addView(apps, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
     }
 
     private fun updateDay() {
@@ -218,8 +226,8 @@ class CarHomePresentation(
     private fun nowPlaying(cardDp: Int): View {
         val innerW = cardDp - 48
         // As much artwork as the height leaves after the text and buttons.
-        // Screen padding 52, card padding 42, header 26, title/artist/state ~150, buttons 82: ~340 dp.
-        val artDp = (heightDp - 340).coerceIn(96, 230).coerceAtMost((innerW * 0.62f).toInt())
+        // Screen padding 32, card padding 42, header 26, title/artist/state ~150, buttons 82: ~330 dp.
+        val artDp = (heightDp - 330).coerceIn(96, 230).coerceAtMost((innerW * 0.62f).toInt())
         val side = if (compact) 54 else 62
         val play = if (compact) 70 else 82
         val gap = ((innerW - play - 2 * side) / 2 - 8).coerceIn(10, 34)
@@ -435,10 +443,10 @@ class CarHomePresentation(
     /** The card glows in the colour of what's playing from its top-left, over the glass. */
     private fun tintCard(color: Int) {
         if (!::card.isInitialized) return
-        val top = Color.argb(125, Color.red(color), Color.green(color), Color.blue(color))
-        card.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, Color.parseColor("#2E1A1D21"), Color.parseColor("#661A1D21"))).apply {
-            cornerRadius = dp(32).toFloat()
-            setStroke(dp(1), CarUi.GLASS_EDGE)
+        val top = Color.argb(150, Color.red(color), Color.green(color), Color.blue(color))
+        // Dynamic colour, as Android Auto's media card: the artwork's colour fading into the dark card.
+        card.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, CarUi.CARD, CarUi.CARD)).apply {
+            cornerRadius = dp(28).toFloat()
         }
     }
 

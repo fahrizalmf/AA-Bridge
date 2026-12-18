@@ -22,6 +22,16 @@ enum class CarLink { NONE, CABLE, WIRELESS }
 /** Wireless progress for Home; IDLE once connected or when nothing is happening. */
 enum class WirelessPhase { IDLE, SEARCHING, CONNECTING, NOT_FOUND, FAILED, RECONNECTING, WIFI_OFF }
 
+/** Hotspot / same Wi-Fi, step by step, for the phone's checklist. */
+enum class LanStep {
+    /** The phone has no hotspot (or Wi-Fi) up yet. */
+    NO_NETWORK,
+    /** The network is up; the head unit hasn't shown up on it. */
+    WAITING_FOR_CAR,
+    /** The head unit answered; saying hello / waiting for it to connect back. */
+    CAR_FOUND,
+}
+
 data class ConnectionSnapshot(
     val phase: ConnectionPhase = ConnectionPhase.DISCONNECTED,
     val accessoryManufacturer: String? = null,
@@ -37,6 +47,9 @@ data class ConnectionSnapshot(
     val suggestion: NearbyDevice? = null,
     /** The car the wireless search is for; kept after NOT_FOUND or FAILED so Try again retries it. */
     val target: RememberedCar? = null,
+    /** Hotspot / same Wi-Fi only: how far the connection got, and the head unit's address once found. */
+    val lanStep: LanStep? = null,
+    val lanHost: String? = null,
 )
 
 /**

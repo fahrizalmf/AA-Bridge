@@ -72,14 +72,16 @@ class CarRadioPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        blur = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.55f }
+        blur = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (CarUi.dark) 0.55f else 0.22f }
         glow = View(context)
         val backdrop = FrameLayout(context).apply {
             addView(glow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(blur, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             // Darken towards the list so its text stays readable over any logo.
             addView(View(context).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#330B0D10"), Color.parseColor("#D90B0D10")))
+                val shade = if (CarUi.dark) intArrayOf(Color.parseColor("#330B0D10"), Color.parseColor("#D90B0D10"))
+                    else intArrayOf(Color.parseColor("#33EEF0F3"), Color.parseColor("#E6EEF0F3"))
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, shade)
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val widthDp = CarUi.screenWidthDp(context)
@@ -165,10 +167,10 @@ class CarRadioPresentation(
             val controls = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                addView(CarUi.iconButton(context, R.drawable.car_ic_prev, side, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, side / 2) { RadioPlayer.next(context, -1) })
-                playButton = CarUi.iconButton(context, R.drawable.car_ic_play, play, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, play / 2) { RadioPlayer.toggle(context) }
+                addView(CarUi.skipButton(context, R.drawable.car_ic_prev, side) { RadioPlayer.next(context, -1) })
+                playButton = CarUi.playButton(context, R.drawable.car_ic_play, play) { RadioPlayer.toggle(context) }
                 addView(playButton, LinearLayout.LayoutParams(dp(play), dp(play)).apply { leftMargin = dp(gap); rightMargin = dp(gap) })
-                addView(CarUi.iconButton(context, R.drawable.car_ic_next, side, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, side / 2) { RadioPlayer.next(context, 1) })
+                addView(CarUi.skipButton(context, R.drawable.car_ic_next, side) { RadioPlayer.next(context, 1) })
             }
             addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
         }
@@ -273,7 +275,8 @@ class CarRadioPresentation(
         }
         addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(16) })
         if (current) addView(ImageView(context).apply {
-            setImageResource(R.drawable.car_ic_play)
+            // The station on air: a sound-wave mark, not a play button (it isn't one).
+            setImageResource(R.drawable.car_ic_eq)
             imageTintList = android.content.res.ColorStateList.valueOf(CarUi.ACCENT)
         }, LinearLayout.LayoutParams(dp(30), dp(30)))
     }
@@ -310,7 +313,7 @@ class CarRadioPresentation(
             RadioPlayer.State.STOPPED -> context.getString(if (station != null) R.string.car_radio_state_stopped else R.string.car_radio_live)
         }
         nowState.setTextColor(if (state == RadioPlayer.State.ERROR) CarUi.RED else CarUi.ACCENT)
-        (playButton.getChildAt(0) as? ImageView)?.setImageResource(if (playing) R.drawable.car_ic_stop else R.drawable.car_ic_play)
+        CarUi.setIcon(playButton, if (playing) R.drawable.car_ic_stop else R.drawable.car_ic_play)
         val fav = station != null && RadioStations.isFavorite(context, station)
         (favButton.getChildAt(0) as? ImageView)?.apply {
             setImageResource(if (fav) R.drawable.car_ic_favorite else R.drawable.car_ic_favorite_border)
@@ -341,7 +344,7 @@ class CarRadioPresentation(
 
     /** Blurred logo where Android can blur (12+), and always a glow of the station's colour from the left. */
     private fun setBackdrop(logo: Bitmap?, color: Int) {
-        val tint = Color.argb(150, Color.red(color), Color.green(color), Color.blue(color))
+        val tint = Color.argb(CarUi.TINT_ALPHA, Color.red(color), Color.green(color), Color.blue(color))
         glow.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(tint, CarUi.BACKGROUND, CarUi.BACKGROUND))
         if (logo != null && Build.VERSION.SDK_INT >= 31) {
             blur.setImageBitmap(logo)

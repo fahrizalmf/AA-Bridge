@@ -213,7 +213,8 @@ class CarHomePresentation(
         oddEven.text = context.getString(R.string.car_odd_even_today, context.getString(if (odd) R.string.car_odd else R.string.car_even))
         val color = if (odd) CarUi.AMBER else CarUi.ACCENT
         oddEven.setTextColor(color)
-        oddEven.background = CarUi.rounded(Color.argb(46, Color.red(color), Color.green(color), Color.blue(color)), dp(40), Color.argb(120, Color.red(color), Color.green(color), Color.blue(color)), dp(1))
+        val fill = if (CarUi.dark) 46 else 28
+        oddEven.background = CarUi.rounded(Color.argb(fill, Color.red(color), Color.green(color), Color.blue(color)), dp(40), Color.argb(120, Color.red(color), Color.green(color), Color.blue(color)), dp(1))
     }
 
     private fun applyBackground() {
@@ -234,7 +235,7 @@ class CarHomePresentation(
 
         cardBlur = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            alpha = 0.35f
+            alpha = if (CarUi.dark) 0.35f else 0.18f
         }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -294,10 +295,10 @@ class CarHomePresentation(
         val controls = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            addView(CarUi.iconButton(context, R.drawable.car_ic_prev, side, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, side / 2) { act(MediaAction.PREVIOUS) })
-            playButton = CarUi.iconButton(context, R.drawable.car_ic_play, play, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, play / 2) { act(MediaAction.PLAY_PAUSE) }
+            addView(CarUi.skipButton(context, R.drawable.car_ic_prev, side) { act(MediaAction.PREVIOUS) })
+            playButton = CarUi.playButton(context, R.drawable.car_ic_play, play) { act(MediaAction.PLAY_PAUSE) }
             addView(playButton, LinearLayout.LayoutParams(dp(play), dp(play)).apply { leftMargin = dp(gap); rightMargin = dp(gap) })
-            addView(CarUi.iconButton(context, R.drawable.car_ic_next, side, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, side / 2) { act(MediaAction.NEXT) })
+            addView(CarUi.skipButton(context, R.drawable.car_ic_next, side) { act(MediaAction.NEXT) })
         }
         column.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -403,7 +404,7 @@ class CarHomePresentation(
     }
 
     private fun setPlayIcon(res: Int) {
-        (playButton.getChildAt(0) as? ImageView)?.setImageResource(res)
+        CarUi.setIcon(playButton, res)
     }
 
     /** Cover art (a bitmap, a URL, or none), and the card and screen tinted to match. */
@@ -443,10 +444,11 @@ class CarHomePresentation(
     /** The card glows in the colour of what's playing from its top-left, over the glass. */
     private fun tintCard(color: Int) {
         if (!::card.isInitialized) return
-        val top = Color.argb(150, Color.red(color), Color.green(color), Color.blue(color))
-        // Dynamic colour, as Android Auto's media card: the artwork's colour fading into the dark card.
+        val top = Color.argb(CarUi.TINT_ALPHA, Color.red(color), Color.green(color), Color.blue(color))
+        // Dynamic colour, as Android Auto's media card: the artwork's colour fading into the card.
         card.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, CarUi.CARD, CarUi.CARD)).apply {
             cornerRadius = dp(28).toFloat()
+            if (!CarUi.dark) setStroke(dp(1), CarUi.GLASS_EDGE)
         }
     }
 

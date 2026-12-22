@@ -320,7 +320,7 @@ class CarYouTubePresentation(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                (playButton.getChildAt(0) as? ImageView)?.setImageResource(if (isPlaying) R.drawable.car_ic_pause else R.drawable.car_ic_play)
+                CarUi.setIcon(playButton, if (isPlaying) R.drawable.car_ic_pause else R.drawable.car_ic_play)
                 if (isPlaying) hideControlsLater() else showControls()
             }
 
@@ -473,16 +473,14 @@ class CarYouTubePresentation(
     private fun centerControls(): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        val glass = Color.parseColor("#66000000")
         fun add(v: View, size: Int, gapLeft: Int) = addView(v, LinearLayout.LayoutParams(dp(size), dp(size)).apply { leftMargin = dp(gapLeft) })
-        add(CarUi.iconButton(context, R.drawable.car_ic_prev, 52, CarUi.circle(glass), Color.WHITE, 26) { playNext(-1) }, 52, 0)
-        add(CarUi.iconButton(context, R.drawable.car_ic_replay, 56, CarUi.circle(glass), Color.WHITE, 28) { seekBy(-10_000) }, 56, 22)
-        playButton = CarUi.iconButton(context, R.drawable.car_ic_pause, 76, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, 38) { togglePlay(); showControls() }
-        add(playButton, 76, 22)
-        add(CarUi.iconButton(context, R.drawable.car_ic_replay, 56, CarUi.circle(glass), Color.WHITE, 28) { seekBy(10_000) }.apply {
-            getChildAt(0)?.scaleX = -1f
-        }, 56, 22)
-        add(CarUi.iconButton(context, R.drawable.car_ic_next, 52, CarUi.circle(glass), Color.WHITE, 26) { playNext(1) }, 52, 22)
+        // Over the video: white icons with no discs, and the accent rounded-square play button in the middle.
+        add(CarUi.skipButton(context, R.drawable.car_ic_prev, 60, Color.WHITE) { playNext(-1) }, 60, 0)
+        add(CarUi.skipButton(context, R.drawable.car_ic_replay10, 60, Color.WHITE) { seekBy(-10_000) }, 60, 18)
+        playButton = CarUi.playButton(context, R.drawable.car_ic_pause, 80) { togglePlay(); showControls() }
+        add(playButton, 80, 22)
+        add(CarUi.skipButton(context, R.drawable.car_ic_forward10, 60, Color.WHITE) { seekBy(10_000) }, 60, 22)
+        add(CarUi.skipButton(context, R.drawable.car_ic_next, 60, Color.WHITE) { playNext(1) }, 60, 18)
     }
 
     private fun bottomBar(): View = LinearLayout(context).apply {

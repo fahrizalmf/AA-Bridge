@@ -23,27 +23,66 @@ import java.util.Locale
 /**
  * Look of the car screens, after today's Android Auto ("Coolwalk"): a black taskbar down the left with
  * the clock, the apps as coloured round icons (the open one marked) and the phone's battery; content in
- * solid dark rounded cards over a black (or the owner's chosen) background; Material 3 dark colours; medium
- * weight type. Big targets for a touchscreen at arm's length. The phone app itself stays light.
+ * solid rounded cards over the background (the owner's choice); Material 3 colours, dark at night and
+ * light by day (see [dark]); medium weight type. Big targets for a touchscreen at arm's length. The phone app itself stays light.
  */
 object CarUi {
-    val BACKGROUND = Color.parseColor("#000000")
-    val SURFACE = Color.parseColor("#1E1F23")
-    /** Cards: the dark tonal surface, a touch see-through so the background's colour shows at the edges. */
-    val CARD = Color.parseColor("#EB1B1C20")
+    /**
+     * Day or night look, chosen by [CarTheme] before each screen is built: night is the dark Android Auto
+     * look; day is light, like an electric car's screen in daylight (white cards on soft grey, dark text).
+     */
+    @Volatile var dark = true
+
+    private class Palette(
+        val background: String, val surface: String, val card: String, val glass: String, val glassStrong: String,
+        val glassEdge: String, val text: String, val muted: String, val accent: String, val onAccent: String,
+        val accentSoft: String, val amber: String, val red: String, val rail: String, val railEnd: String,
+        val sheet: String, val field: String, val key: String, val scrim: String, val page: String,
+    )
+
+    private val NIGHT = Palette(
+        background = "#000000", surface = "#1E1F23", card = "#EB1B1C20", glass = "#F02A2C31", glassStrong = "#FF383B41",
+        glassEdge = "#14FFFFFF", text = "#E8EAED", muted = "#9AA0A6", accent = "#A8C7FA", onAccent = "#062E6F",
+        accentSoft = "#33A8C7FA", amber = "#FDD663", red = "#F2B8B5", rail = "#000000", railEnd = "#0C0D0F",
+        sheet = "#F21A1D21", field = "#FF2B2F34", key = "#FF30353B", scrim = "#99000000", page = "#0F0F0F",
+    )
+
+    private val DAY = Palette(
+        background = "#EEF0F3", surface = "#FFFFFF", card = "#F7FFFFFF", glass = "#FFF1F3F6", glassStrong = "#FFE4E8ED",
+        glassEdge = "#1A1B1F24", text = "#15181C", muted = "#5F6670", accent = "#0B57D0", onAccent = "#FFFFFF",
+        accentSoft = "#1F0B57D0", amber = "#9A5B00", red = "#B3261E", rail = "#FFFFFF", railEnd = "#F6F7F9",
+        sheet = "#F7F4F6F9", field = "#FFFFFFFF", key = "#FFFFFFFF", scrim = "#661B1F24", page = "#FFFFFF",
+    )
+
+    private val p get() = if (dark) NIGHT else DAY
+    private fun c(hex: String) = Color.parseColor(hex)
+
+    val BACKGROUND get() = c(p.background)
+    val SURFACE get() = c(p.surface)
+    /** Cards: the tonal surface, a touch see-through so the background's colour shows at the edges. */
+    val CARD get() = c(p.card)
     /** Controls and rows on a card, and its (very faint) edge. */
-    val GLASS = Color.parseColor("#F02A2C31")
-    val GLASS_STRONG = Color.parseColor("#FF383B41")
-    val GLASS_EDGE = Color.parseColor("#14FFFFFF")
-    val BORDER = GLASS_EDGE
-    val TEXT = Color.parseColor("#E8EAED")
-    val MUTED = Color.parseColor("#9AA0A6")
-    /** Material 3 dark primary (Android Auto's blue) and what goes on it. */
-    val ACCENT = Color.parseColor("#A8C7FA")
-    val ON_ACCENT = Color.parseColor("#062E6F")
-    val ACCENT_SOFT = Color.parseColor("#33A8C7FA")
-    val AMBER = Color.parseColor("#FDD663")
-    val RED = Color.parseColor("#F2B8B5")
+    val GLASS get() = c(p.glass)
+    val GLASS_STRONG get() = c(p.glassStrong)
+    val GLASS_EDGE get() = c(p.glassEdge)
+    val BORDER get() = GLASS_EDGE
+    val TEXT get() = c(p.text)
+    val MUTED get() = c(p.muted)
+    /** Material 3 primary (Android Auto's blue) and what goes on it. */
+    val ACCENT get() = c(p.accent)
+    val ON_ACCENT get() = c(p.onAccent)
+    val ACCENT_SOFT get() = c(p.accentSoft)
+    val AMBER get() = c(p.amber)
+    val RED get() = c(p.red)
+    /** Sheets over a screen (keyboard, voice), the text field on them, keyboard keys, and the dim behind. */
+    val SHEET get() = c(p.sheet)
+    val FIELD get() = c(p.field)
+    val KEY get() = c(p.key)
+    val SCRIM get() = c(p.scrim)
+    /** Behind a web page (YouTube's own background colour). */
+    val PAGE get() = c(p.page)
+    /** How strongly the artwork's colour tints the media card: bold at night, a pastel wash by day. */
+    val TINT_ALPHA get() = if (dark) 150 else 64
 
     /** Medium weight, like Android Auto's titles (Roboto Medium on phones). */
     val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -79,7 +118,8 @@ object CarUi {
     fun glass(context: Context, radiusDp: Int = 24, fill: Int = GLASS) = rounded(fill, dp(context, radiusDp), GLASS_EDGE, dp(context, 1))
 
     /** A dashboard card, Android Auto style: solid dark, 28 dp corners, no visible border. */
-    fun card(context: Context, radiusDp: Int = 28, fill: Int = CARD) = rounded(fill, dp(context, radiusDp))
+    fun card(context: Context, radiusDp: Int = 28, fill: Int = CARD) =
+        if (dark) rounded(fill, dp(context, radiusDp)) else rounded(fill, dp(context, radiusDp), GLASS_EDGE, dp(context, 1))
 
     fun circle(colors: IntArray) = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply { shape = GradientDrawable.OVAL }
 
@@ -99,12 +139,50 @@ object CarUi {
             this.background = background
             isClickable = true
             setOnClickListener { onClick() }
+            pressable(this)
             addView(ImageView(context).apply {
                 setImageResource(icon)
                 imageTintList = ColorStateList.valueOf(tint)
             }, FrameLayout.LayoutParams(dp(context, iconDp), dp(context, iconDp), Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(dp(context, sizeDp), dp(context, sizeDp))
         }
+
+    /** Buttons give a little under the finger: shrink a touch while pressed, spring back on release. */
+    fun pressable(view: View) {
+        view.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+            }
+            false
+        }
+    }
+
+    /**
+     * Play / pause, as on Android's own media player and Material 3: a rounded square in the accent colour,
+     * the icon large inside it.
+     */
+    fun playButton(context: Context, icon: Int, sizeDp: Int, onClick: () -> Unit): FrameLayout =
+        iconButton(context, icon, sizeDp, rounded(ACCENT, dp(context, sizeDp * 32 / 100)), ON_ACCENT, sizeDp * 52 / 100, onClick)
+
+    /** Previous / next (and skip 10 s): just the icon, large, with no disc behind it. */
+    fun skipButton(context: Context, icon: Int, sizeDp: Int, tint: Int = TEXT, onClick: () -> Unit): FrameLayout =
+        iconButton(context, icon, sizeDp, null, tint, sizeDp * 80 / 100, onClick)
+
+    /** Swaps a button's icon (play to pause and back) with a short pop instead of a jump. */
+    fun setIcon(button: FrameLayout, icon: Int) {
+        val image = button.getChildAt(0) as? ImageView ?: return
+        if (image.tag == icon) return
+        val first = image.tag == null
+        image.tag = icon
+        image.setImageResource(icon)
+        if (first) return
+        image.scaleX = 0.55f
+        image.scaleY = 0.55f
+        image.alpha = 0.2f
+        image.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).start()
+    }
 
     /** A pill button with an optional icon: filled accent when [primary], otherwise glass. */
     fun button(context: Context, label: CharSequence, primary: Boolean = false, icon: Int? = null, onClick: () -> Unit) = LinearLayout(context).apply {
@@ -179,7 +257,12 @@ object CarUi {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(0, dp(context, 18), 0, dp(context, 14))
-        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.BLACK, Color.BLACK, Color.parseColor("#FF0C0D0F")))
+        background = if (dark) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(c(p.rail), c(p.rail), c(p.railEnd)))
+        else android.graphics.drawable.LayerDrawable(arrayOf(
+            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(c(p.rail), c(p.railEnd))),
+            // By day a hairline on the right edge separates the white taskbar from the grey screen.
+            GradientDrawable().apply { setColor(GLASS_EDGE) },
+        )).apply { setLayerInset(1, dp(context, RAIL_DP) - dp(context, 1), 0, 0, 0) }
         addView(clock(context))
         for ((which, icon, action) in listOf(
             Triple(Rail.HOME, R.drawable.car_ic_home, onHome),

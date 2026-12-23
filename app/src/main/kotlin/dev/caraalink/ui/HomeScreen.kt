@@ -480,8 +480,10 @@ private fun PermissionTiles() {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var micOk by remember { mutableStateOf(true) }
     var nowPlayingOk by remember { mutableStateOf(true) }
+    var bluetoothOk by remember { mutableStateOf(true) }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            bluetoothOk = dev.caraalink.wireless.CarBluetooth.hasPermission(context) || !AppSettings.startWithCarBluetooth(context)
             micOk = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             nowPlayingOk = !dev.caraalink.BuildConfig.TOUCH_CONTROL || dev.caraalink.media.PhoneMedia.hasSessionAccess(context)
         }
@@ -489,6 +491,14 @@ private fun PermissionTiles() {
     val askMic = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { granted -> micOk = granted }
+    val askBluetooth = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> bluetoothOk = granted }
+    // Getting in the car connects by itself: the car's Bluetooth is the signal (Android 12+ asks for it).
+    if (!bluetoothOk && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        Spacer(Modifier.height(8.dp))
+        LanTile(R.drawable.car_ic_car, R.string.home_bt_title, R.string.home_bt_hint) { askBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
+    }
     if (!micOk) {
         Spacer(Modifier.height(8.dp))
         LanTile(R.drawable.car_ic_mic, R.string.home_mic_title, R.string.home_mic_hint) { askMic.launch(android.Manifest.permission.RECORD_AUDIO) }
@@ -527,16 +537,28 @@ private fun LanChecklist(connection: ConnectionSnapshot) {
             onAction = { openHotspotSettings(context) },
         )
         ChecklistRow(
-            2, done = step == LanStep.CAR_FOUND, active = step == LanStep.WAITING_FOR_CAR,
+            2, done = step == LanStep.CAR_FOUND, active = step == LanStep.WAITING_FOR_CAR || step == LanStep.DEVICE_ON_NETWORK,
             title = stringResource(R.string.lan_step_car),
-            hint = if (step == LanStep.WAITING_FOR_CAR) stringResource(if (sameWifi) R.string.lan_step_car_wifi_hint else R.string.lan_step_car_hint)
-            else connection.lanHost?.let { stringResource(R.string.lan_step_car_found, it) },
+            hint = when (step) {
+                LanStep.WAITING_FOR_CAR -> stringResource(if (sameWifi) R.string.lan_step_car_wifi_hint else R.string.lan_step_car_hint)
+                // Something is on the hotspot but not answering: most often the head unit with its phone-link app closed.
+                LanStep.DEVICE_ON_NETWORK -> stringResource(R.string.lan_step_device_hint, connection.lanHost ?: "")
+                else -> connection.lanHost?.let { stringResource(R.string.lan_step_car_found, it) }
+            },
         )
         ChecklistRow(
             3, done = false, active = step == LanStep.CAR_FOUND,
             title = stringResource(R.string.lan_step_connect),
             hint = if (step == LanStep.CAR_FOUND) stringResource(R.string.lan_step_connect_hint) else null,
         )
+        // Something sits on the hotspot without answering: switching the PHONE's hotspot off and on makes the
+        // head unit join again, which wakes its phone-link app -- easier than the head unit's Wi-Fi menu.
+        if (step == LanStep.DEVICE_ON_NETWORK && !sameWifi) {
+            Spacer(Modifier.height(6.dp))
+            androidx.compose.material3.TextButton(onClick = { openHotspotSettings(context) }) {
+                Text(stringResource(R.string.lan_restart_hotspot), color = Dash.Teal)
+            }
+        }
         if (!sameWifi) {
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.lan_tip), color = Dash.Muted, style = MaterialTheme.typography.bodySmall)

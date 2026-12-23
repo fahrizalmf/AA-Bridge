@@ -46,6 +46,28 @@ object CarMedia {
         }
         logger?.log("steering: $action -> $target")
     }
+
+    /**
+     * The car went away (head unit off, connection lost): stop the radio, and pause a music app that is
+     * playing, which would otherwise carry on from the phone's own speaker once the car's Bluetooth is gone.
+     * YouTube stops with its car screen. Off in Settings ("Stop everything when the car goes off").
+     */
+    fun stopAll(context: Context, logger: DiagnosticLogger?, reason: String) = main.post {
+        val app = context.applicationContext
+        if (!dev.caraalink.settings.AppSettings.stopWithCar(app)) return@post
+        youtube = null
+        val radio = RadioPlayer.isActive()
+        if (radio) RadioPlayer.stop()
+        val am = app.getSystemService(AudioManager::class.java)
+        // The radio holds audio focus while it plays, so nothing else is playing then.
+        val music = !radio && am?.isMusicActive == true
+        if (music) {
+            val t = SystemClock.uptimeMillis()
+            am?.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+            am?.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+        }
+        logger?.log("car gone ($reason): ${listOfNotNull("radio stopped".takeIf { radio }, "music paused".takeIf { music }).ifEmpty { listOf("nothing playing") }.joinToString()}")
+    }
 }
 
 /**

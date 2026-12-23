@@ -34,4 +34,21 @@ class SocketTransportTest {
             SocketTransport.hotspotPeer = null
         }
     }
+
+    @Test
+    fun whileLookingAHeadUnitThatConnectsFirstOnTheLocalNetworkIsLetIn() {
+        assertTrue(SocketTransport.acceptsHotspot("10.27.183.1", "10.27.183.144", open = true))
+        assertTrue(SocketTransport.acceptsHotspot("192.168.43.1", "192.168.43.77", open = true))
+        assertFalse("not while hotspot mode is off", SocketTransport.acceptsHotspot("10.27.183.1", "10.27.183.144", open = false))
+        assertFalse("never from a public address", SocketTransport.acceptsHotspot("10.27.183.1", "8.8.8.8", open = true))
+    }
+
+    @Test
+    fun privateAddresses() {
+        assertTrue(SocketTransport.isPrivateV4("172.20.10.2"))
+        assertTrue(SocketTransport.isPrivateV4("/192.168.1.4"))
+        assertFalse(SocketTransport.isPrivateV4("172.32.0.1"))
+        assertFalse(SocketTransport.isPrivateV4("fe80::1"))
+        assertFalse(SocketTransport.isPrivateV4(null))
+    }
 }

@@ -96,6 +96,14 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Car screen">
+        <ListPreference
+            android:key="car_theme"
+            android:title="Day / night look"
+            android:dialogTitle="Car screen look"
+            android:entries="@array/car_theme_entries"
+            android:entryValues="@array/car_theme_values"
+            android:defaultValue="auto"
+            app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             android:key="car_greeting_name"
             android:title="Name in the greeting"
@@ -151,6 +159,16 @@
             android:key="wireless_auto_reconnect"
             android:title="Reconnect wireless automatically"
             android:summary="After a drop, keep looking for the head unit while the phone's hotspot is on"
+            android:defaultValue="true" />
+        <SwitchPreferenceCompat
+            android:key="start_with_car_bt"
+            android:title="Connect when the car's Bluetooth connects"
+            android:summary="Getting in the car is enough: AA Bridge starts looking for the head unit on the phone's hotspot by itself"
+            android:defaultValue="true" />
+        <SwitchPreferenceCompat
+            android:key="stop_with_car"
+            android:title="Stop everything when the car goes off"
+            android:summary="Head unit off or connection lost: the radio, YouTube and music stop instead of playing on from the phone"
             android:defaultValue="true" />
         <SwitchPreferenceCompat
             android:key="wireless_auto_connect"

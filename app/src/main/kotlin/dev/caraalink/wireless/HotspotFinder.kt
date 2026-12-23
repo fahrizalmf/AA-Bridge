@@ -27,6 +27,8 @@ class HotspotFinder(
     private val sameWifi: Boolean = false,
     /** The head unit's address from the last session; tried first, so a reconnect takes a moment. */
     private val preferredHost: String? = null,
+    /** A device on the hotspot that doesn't answer on the hello port (yet). Main thread. */
+    private val onDeviceSeen: (host: String) -> Unit = {},
     private val onFound: (host: String, local: InetAddress?) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -90,6 +92,8 @@ class HotspotFinder(
                 // Devices that refuse the hello port are on the hotspot but not answering as a head unit yet.
                 // Only on the hotspot itself, and a few: a home Wi-Fi can have dozens of devices.
                 if (!HotspotNet.isLikelyHotspot(iface) && locals.size > 1) continue
+                // On the phone's own hotspot, anything there is most likely the head unit (a home Wi-Fi has its router).
+                if (!sameWifi) result.alive.firstOrNull()?.let { seen -> main.post { if (running && !reported) onDeviceSeen(seen) } }
                 for (host in result.alive.take(MAX_DIAGNOSED)) if (diagnosed.add(host)) {
                     val open = CarProbe.openPorts(host, HotspotNet.DIAGNOSTIC_PORTS, local)
                     logger.log("hotspot: $host is on $iface but not on ${CarHello.PORT}; open ports: ${open.ifEmpty { "none of ${HotspotNet.DIAGNOSTIC_PORTS}" }}")

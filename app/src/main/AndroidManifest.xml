@@ -109,6 +109,17 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice|microphone|location|mediaProjection" />
 
+        <!-- The car's Bluetooth connecting starts the wireless connection by itself; it dropping stops what plays. -->
+        <receiver
+            android:name=".wireless.CarBluetoothReceiver"
+            android:exported="true">
+            <!-- Protected system broadcasts: only Android's Bluetooth can send them. -->
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Phone screen on the car (YouTube etc.): asks Android's screen-sharing question, nothing else. -->
         <activity
             android:name=".video.MirrorConsentActivity"

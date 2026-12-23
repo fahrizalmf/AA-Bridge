@@ -47,6 +47,69 @@ class SocketTransport(
         }
         listening = servers.isNotEmpty()
         logger.log("listening on ${servers.joinToString { it.localPort.toString() }}")
+        thread(name = "SocketTransport-watchdog", isDaemon = true) { watchdog() }
+    }
+
+    /** Last time anything arrived from the car, on any connection. */
+    @Volatile private var lastRx = 0L
+
+    /**
+     * Notices a head unit that is gone (switched off, out of Wi-Fi range) even when its sockets never report
+     * it: a car that loses power sends no goodbye, and the phone can sit on those connections for minutes,
+     * with YouTube and music playing on. Once the car has gone quiet, it is asked on the network whether it
+     * is still there; two unanswered asks in a row, or the phone's own network gone, end the session.
+     */
+    private fun watchdog() {
+        var unanswered = 0
+        while (running.get()) {
+            try { Thread.sleep(WATCH_MS) } catch (_: InterruptedException) { return }
+            val pxc = streams.firstOrNull { it.socket.localPort == PXC_PORT && !it.closed }
+            if (pxc == null) {
+                unanswered = 0
+                continue
+            }
+            val local = pxc.socket.localAddress
+            val peer = pxc.socket.inetAddress ?: continue
+            if (runCatching { java.net.NetworkInterface.getByInetAddress(local) }.getOrNull() == null) {
+                logger.log("watchdog: the phone's network (${local?.hostAddress}) is gone")
+                stop("phone's Wi-Fi / hotspot went away")
+                return
+            }
+            val quietMs = android.os.SystemClock.elapsedRealtime() - lastRx
+            if (quietMs < QUIET_MS) {
+                unanswered = 0
+                continue
+            }
+            // Also a ping, in case the car ignores connection attempts on a closed port instead of refusing them.
+            if (answers(peer, local) || runCatching { peer.isReachable(1_500) }.getOrDefault(false)) {
+                unanswered = 0
+            } else {
+                unanswered++
+                logger.log("watchdog: head unit ${peer.hostAddress} quiet ${quietMs / 1000}s and not answering ($unanswered)")
+                if (unanswered >= 2) {
+                    stop("head unit gone (switched off or out of range)")
+                    return
+                }
+            }
+        }
+    }
+
+    /** True when something at [peer] answers a connection attempt, even with a refusal: the car is still on. */
+    private fun answers(peer: java.net.InetAddress, local: java.net.InetAddress?): Boolean {
+        val probe = Socket()
+        return try {
+            if (local != null) probe.bind(InetSocketAddress(local, 0))
+            probe.connect(InetSocketAddress(peer, PROBE_PORT), PROBE_TIMEOUT_MS)
+            true
+        } catch (e: java.net.ConnectException) {
+            // "Connection refused" comes from the car itself; "no route"/"unreachable" means it isn't there.
+            val msg = e.message.orEmpty()
+            !(msg.contains("EHOSTUNREACH") || msg.contains("ENETUNREACH") || msg.contains("unreachable", ignoreCase = true) || msg.contains("No route", ignoreCase = true))
+        } catch (e: IOException) {
+            false
+        } finally {
+            runCatching { probe.close() }
+        }
     }
 
     override fun stop(reason: String) {
@@ -67,6 +130,13 @@ class SocketTransport(
                 runCatching { socket.close() }
                 continue
             }
+            val remote = socket.inetAddress?.hostAddress
+            if (lanOpen && remote != null && hotspotPeer != remote && !acceptsInterface(iface, socket.localAddress?.hostAddress)) {
+                logger.log("head unit connected by itself from $remote (on ${socket.localAddress?.hostAddress})")
+                hotspotPeer = remote
+                hotspotLocal = socket.localAddress?.hostAddress
+                onLanCar?.invoke(remote, hotspotLocal)
+            }
             socket.tcpNoDelay = true
             // Wireless hardening: keepalive notices a vanished head unit even when nothing is being sent, and a
             // bigger send buffer rides out short Wi-Fi stalls instead of blocking the video encoder.
@@ -80,6 +150,7 @@ class SocketTransport(
                 runCatching { socket.close() }
                 continue
             }
+            lastRx = android.os.SystemClock.elapsedRealtime()
             val stream = SocketStream(nextId.getAndIncrement(), socket)
             streams += stream
             thread(name = "SocketTransport-read-$port", isDaemon = true) {
@@ -99,6 +170,7 @@ class SocketTransport(
             while (true) {
                 val n = input.read(buf)
                 if (n < 0) break
+                lastRx = android.os.SystemClock.elapsedRealtime()
                 if (reads++ < 2) logger.logBytes("RX tcp:$port", buf, n)
                 synchronized(dispatch) { handler.onData(stream, buf.copyOf(n)) }
             }
@@ -195,13 +267,38 @@ class SocketTransport(
         @Volatile var hotspotLocal: String? = null
         @Volatile var hotspotPeer: String? = null
 
-        internal fun acceptsHotspot(localAddress: String?, remoteAddress: String?): Boolean {
+        /**
+         * Hotspot / same-Wi-Fi mode is on: a head unit on the phone's local network may connect before we
+         * have found it. Many head units do exactly that the moment they join the hotspot, and turning them
+         * away made them wait until their Wi-Fi was switched off and on again.
+         */
+        @Volatile var lanOpen = false
+
+        /** A head unit that connected by itself on the local network (see [lanOpen]); the service picks it up. */
+        @Volatile var onLanCar: ((remote: String, local: String?) -> Unit)? = null
+
+        internal fun acceptsHotspot(localAddress: String?, remoteAddress: String?, open: Boolean = lanOpen): Boolean {
             val local = hotspotLocal
             val peer = hotspotPeer
-            return (local != null && localAddress == local) || (peer != null && remoteAddress == peer)
+            if ((local != null && localAddress == local) || (peer != null && remoteAddress == peer)) return true
+            // Not found yet, or found at an old address (the hotspot restarted on a new subnet): anyone on the
+            // phone's own local network, both ends on private addresses.
+            return open && isPrivateV4(localAddress) && isPrivateV4(remoteAddress)
+        }
+
+        /** 10/8, 172.16/12 or 192.168/16: a home or hotspot network, never the mobile data side. */
+        internal fun isPrivateV4(address: String?): Boolean {
+            val p = address?.removePrefix("/")?.split('.')?.mapNotNull { it.toIntOrNull() } ?: return false
+            if (p.size != 4 || p.any { it !in 0..255 }) return false
+            return p[0] == 10 || (p[0] == 172 && p[1] in 16..31) || (p[0] == 192 && p[1] == 168)
         }
 
         const val PXC_PORT = 10922
+        private const val WATCH_MS = 2_000L
+        /** The car pulls video frames many times a second; this long with nothing from it is worth a check. */
+        private const val QUIET_MS = 4_000L
+        private const val PROBE_PORT = 10930
+        private const val PROBE_TIMEOUT_MS = 2_500
         val PORTS = listOf(PXC_PORT, 10921, 10920)
 
         @Volatile

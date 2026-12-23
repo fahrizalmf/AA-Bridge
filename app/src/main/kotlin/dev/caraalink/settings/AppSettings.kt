@@ -201,6 +201,25 @@ object AppSettings {
     /** Opening the app starts the last hotspot/same-Wi-Fi connection on its own. */
     fun autoConnectOnOpen(context: Context): Boolean = prefs(context).getBoolean("wireless_auto_connect", true)
 
+    /** Car screens light by day, dark at night ("auto"), or always "light" / "dark" (CarTheme). */
+    fun carTheme(context: Context): String = prefs(context).getString("car_theme", "auto") ?: "auto"
+
+    /** Start looking for the head unit (hotspot / same Wi-Fi) as soon as the phone joins the car's Bluetooth. */
+    fun startWithCarBluetooth(context: Context): Boolean = prefs(context).getBoolean("start_with_car_bt", true)
+
+    /** Bluetooth addresses of the car's head unit, learned while a car session was streaming. */
+    fun carBluetooth(context: Context): Set<String> = prefs(context).getStringSet("car_bt_devices", emptySet()).orEmpty()
+
+    fun addCarBluetooth(context: Context, addresses: Collection<String>) {
+        val all = (carBluetooth(context) + addresses).toList().takeLast(4).toSet()
+        prefs(context).edit().putStringSet("car_bt_devices", all).apply()
+    }
+
+    fun clearCarBluetooth(context: Context) = prefs(context).edit().remove("car_bt_devices").apply()
+
+    /** When the head unit goes away (switched off, connection lost), stop the radio, YouTube and music too. */
+    fun stopWithCar(context: Context): Boolean = prefs(context).getBoolean("stop_with_car", true)
+
     /** The owner's own name for the car, shown on the phone's Home instead of what the head unit reports. */
     fun carDisplayName(context: Context): String? = prefs(context).getString("car_display_name", null)?.takeIf { it.isNotBlank() }
 

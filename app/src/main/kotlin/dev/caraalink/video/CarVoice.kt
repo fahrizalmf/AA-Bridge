@@ -137,7 +137,7 @@ class CarVoice(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(36), dp(28), dp(36), dp(24))
-            background = CarUi.card(context, 32, Color.parseColor("#F21E1F23"))
+            background = CarUi.card(context, 32, CarUi.SHEET)
             addView(micBox, LinearLayout.LayoutParams(dp(150), dp(150)))
             val statusView = CarUi.text(context, context.getString(R.string.car_voice_starting), 22f, CarUi.TEXT, bold = true).apply { gravity = Gravity.CENTER }
             status = statusView
@@ -149,7 +149,7 @@ class CarVoice(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
         }
         val view = FrameLayout(context).apply {
-            setBackgroundColor(Color.parseColor("#B3000000"))
+            setBackgroundColor(CarUi.SCRIM)
             isClickable = true
             addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }

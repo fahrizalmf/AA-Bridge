@@ -114,4 +114,14 @@
         <item>web</item>
         <item>player</item>
     </string-array>
+    <string-array name="car_theme_entries">
+        <item>Automatic: light by day, dark at night</item>
+        <item>Always light</item>
+        <item>Always dark</item>
+    </string-array>
+    <string-array name="car_theme_values">
+        <item>auto</item>
+        <item>light</item>
+        <item>dark</item>
+    </string-array>
 </resources>

@@ -15,4 +15,12 @@ class YtAccountTest {
     fun aThemeTheOwnerPickedIsKept() {
         assertNull(YtAccount.withDarkTheme("f6=80000&hl=id"))
     }
+
+    @Test
+    fun byDayTheDarkFlagComesOutAndTheRestStays() {
+        assertEquals("hl=id&gl=ID", YtAccount.withoutDarkTheme("hl=id&f6=400&gl=ID"))
+        assertEquals("", YtAccount.withoutDarkTheme("f6=400"))
+        assertNull(YtAccount.withoutDarkTheme("hl=id"))
+        assertNull(YtAccount.withoutDarkTheme(null))
+    }
 }

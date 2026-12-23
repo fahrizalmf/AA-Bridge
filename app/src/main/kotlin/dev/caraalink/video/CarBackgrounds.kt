@@ -58,7 +58,10 @@ object CarBackgrounds {
                     setImageBitmap(bmp)
                 }, match())
                 host.addView(View(context).apply {
-                    background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#E00B0D10"), Color.parseColor("#990B0D10"), Color.parseColor("#B30B0D10")))
+                    // A scrim so the cards stay readable: dark at night, a white wash by day.
+                    val scrim = if (CarUi.dark) intArrayOf(Color.parseColor("#E00B0D10"), Color.parseColor("#990B0D10"), Color.parseColor("#B30B0D10"))
+                        else intArrayOf(Color.parseColor("#E6F2F4F7"), Color.parseColor("#B3F2F4F7"), Color.parseColor("#CCF2F4F7"))
+                    background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, scrim)
                 }, match())
                 return
             }
@@ -78,6 +81,19 @@ object CarBackgrounds {
             setGradientCenter(x, y)
         }
         fun c(hex: String) = Color.parseColor(hex)
+        // By day: a soft light grey with the same colours as faint pastel glows, like an electric car's day screen.
+        if (!CarUi.dark) {
+            val day: Array<Drawable> = when (preset) {
+                Preset.MIDNIGHT -> arrayOf(base("#F1F4FA", "#E8EDF6"), glow(c("#3D6BE0"), 40, 0.9f, 0.05f), glow(c("#5E35B1"), 26, 0.1f, 1f))
+                Preset.AURORA -> arrayOf(base("#F0F5F4", "#ECEEF3"), glow(c("#1DE9B6"), 44, 0.05f, 0.05f), glow(c("#7C4DFF"), 30, 0.95f, 0.95f))
+                Preset.SUNSET -> arrayOf(base("#F8F2F1", "#F1EEF0"), glow(c("#FF7043"), 40, 0.05f, 0.95f), glow(c("#D81B60"), 26, 0.95f, 0.05f))
+                Preset.OCEAN -> arrayOf(base("#EEF4F8", "#EAEFF4"), glow(c("#00B8D4"), 40, 0.95f, 0.1f), glow(c("#1E63E9"), 30, 0.05f, 0.95f))
+                Preset.FOREST -> arrayOf(base("#F0F5F1", "#ECEFED"), glow(c("#43A047"), 36, 0.05f, 0.1f), glow(c("#00897B"), 28, 0.95f, 0.95f))
+                Preset.GRAPHITE -> arrayOf(base("#F2F3F5", "#E6E8EC"))
+                Preset.AUTO, Preset.PHOTO -> arrayOf(base("#F2F4F7", "#ECEFF3"), glow(tint, 46, 1f, 0f), glow(tint, 22, 0f, 1f))
+            }
+            return LayerDrawable(day)
+        }
         val layers: Array<Drawable> = when (preset) {
             Preset.MIDNIGHT -> arrayOf(base("#060A18", "#0E1633"), glow(c("#3D6BE0"), 110, 0.9f, 0.05f), glow(c("#5E35B1"), 70, 0.1f, 1f))
             Preset.AURORA -> arrayOf(base("#04100F", "#0B0D10"), glow(c("#1DE9B6"), 90, 0.05f, 0.05f), glow(c("#7C4DFF"), 100, 0.95f, 0.95f))

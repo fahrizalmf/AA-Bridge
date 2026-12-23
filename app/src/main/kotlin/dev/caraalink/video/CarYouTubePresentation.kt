@@ -52,6 +52,8 @@ class CarYouTubePresentation(
     private val onHome: () -> Unit,
     private val onOpenAa: (() -> Unit)? = null,
     private val onOpenRadio: (() -> Unit)? = null,
+    /** Said to the dock's voice button on the car Home: open straight on its search results. */
+    private val initialQuery: String? = null,
 ) : Presentation(context, display), CarBackHandler {
 
     private val main = Handler(Looper.getMainLooper())
@@ -93,10 +95,11 @@ class CarYouTubePresentation(
         val backdrop = View(context).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TR_BL, intArrayOf(Color.parseColor("#59C62828"), Color.parseColor("#000B0D10"), CarUi.BACKGROUND))
         }
-        val rail = CarUi.rail(context, CarUi.Rail.YOUTUBE, onHome = onHome, onAa = onOpenAa, onYouTube = { closePlayer(); loadTrending() }, onRadio = onOpenRadio)
+        val rail = CarUi.rail(context, CarUi.Rail.YOUTUBE, onHome = onHome, onAa = onOpenAa, onYouTube = { closePlayer(); loadTrending() }, onRadio = onOpenRadio,
+            onVoice = { startVoice() })
         root = FrameLayout(context).apply { addView(CarUi.withRail(context, rail, browse(), backdrop)) }
         setContentView(root)
-        loadTrending()
+        if (initialQuery.isNullOrBlank()) loadTrending() else search(initialQuery.trim())
     }
 
     override fun onStop() {

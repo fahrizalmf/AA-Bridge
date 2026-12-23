@@ -63,6 +63,12 @@ class CarSession(
 
     fun stopMirror() = display.stopMirror()
 
+    /** A head unit answered on this session; only then does its end stop the radio and music. */
+    @Volatile private var hadCar = false
+
+    /** The car's Bluetooth dropped (head unit switched off): YouTube or Radio give way to the car Home. */
+    fun closeAppsForCarGone() = display.closeAppsForCarGone()
+
     /** YouTube or Radio on the car screen (car Home, or the phone's Home buttons). Android Auto closes first. */
     fun openCarApp(app: CarDisplay.Mode) {
         if (released) return
@@ -134,6 +140,9 @@ class CarSession(
     }
 
     private fun release() {
+        // Head unit off or the link lost: nothing keeps playing for a car that isn't there (YouTube closes
+        // with the car screen below).
+        if (hadCar && !released) CarMedia.stopAll(context, logger, "session ended")
         released = true
         main.post { btButtons.stop() }
         aaWatchdog.removeCallbacksAndMessages(null)
@@ -153,6 +162,7 @@ class CarSession(
     }
 
     private fun onClientInfo(info: JSONObject) {
+        hadCar = true
         logger.log("Head unit: ${info.optString("HUName")} screenType=${info.optInt("screenType")} " +
             "mirror=${info.optBoolean("supportScreenMirroring")} touch=${info.optBoolean("supportScreenTouch")}")
         ConnectionStateHolder.update {

@@ -27,7 +27,7 @@ class CarKeyboard(
     private fun dp(v: Int) = CarUi.dp(context, v)
 
     val view: View = FrameLayout(context).apply {
-        setBackgroundColor(Color.parseColor("#99000000"))
+        setBackgroundColor(CarUi.SCRIM)
         isClickable = true
         setOnClickListener { onClose() }
         addView(panel(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
@@ -36,7 +36,7 @@ class CarKeyboard(
     private fun panel(): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(14), dp(18), dp(16))
-        background = CarUi.rounded(Color.parseColor("#F21A1D21"), dp(28), CarUi.GLASS_EDGE, dp(1))
+        background = CarUi.rounded(CarUi.SHEET, dp(28), CarUi.GLASS_EDGE, dp(1))
         isClickable = true // taps on the panel itself don't close it
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -46,7 +46,7 @@ class CarKeyboard(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(16), dp(4), dp(6), dp(4))
-                background = CarUi.rounded(Color.parseColor("#FF2B2F34"), dp(30))
+                background = CarUi.rounded(CarUi.FIELD, dp(30), CarUi.GLASS_EDGE, dp(1))
                 addView(android.widget.ImageView(context).apply {
                     setImageResource(R.drawable.car_ic_search)
                     imageTintList = android.content.res.ColorStateList.valueOf(CarUi.MUTED)
@@ -88,7 +88,7 @@ class CarKeyboard(
         gravity = Gravity.CENTER
         setTextColor(CarUi.TEXT)
         // Solid dark keys with soft corners, as on Android Auto's keyboard.
-        background = CarUi.rounded(Color.parseColor("#FF30353B"), dp(12))
+        background = if (CarUi.dark) CarUi.rounded(CarUi.KEY, dp(12)) else CarUi.rounded(CarUi.KEY, dp(12), CarUi.GLASS_EDGE, dp(1))
         isClickable = true
         setOnClickListener { onTap() }
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {

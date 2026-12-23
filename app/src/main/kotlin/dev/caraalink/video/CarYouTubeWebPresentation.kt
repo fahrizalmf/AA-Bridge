@@ -25,7 +25,7 @@ import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.youtube.YtAccount
 
 /**
- * YouTube's own mobile website on the car screen (the default YouTube mode), in dark mode, signed in to
+ * YouTube's own mobile website on the car screen (the default YouTube mode), dark at night and light by day, signed in to
  * the owner's account when they signed in on the phone (Settings > YouTube account: same app, same
  * cookies). Driven from the head unit's touchscreen; the phone isn't mirrored. Sound plays from the phone
  * over Bluetooth. Search uses CarKeyboard, since Android's keyboard would open on the phone.
@@ -36,7 +36,13 @@ class CarYouTubeWebPresentation(
     private val onHome: () -> Unit,
     private val onOpenAa: (() -> Unit)? = null,
     private val onOpenRadio: (() -> Unit)? = null,
-) : Presentation(context, display, android.R.style.Theme_DeviceDefault_NoActionBar), CarBackHandler {
+    /** Said to the dock's voice button on the car Home: open straight on its search results. */
+    private val initialQuery: String? = null,
+) : Presentation(
+    context, display,
+    // The page follows the window's theme (prefers-color-scheme): light by day, dark at night, as the car screens.
+    if (CarUi.dark) android.R.style.Theme_DeviceDefault_NoActionBar else android.R.style.Theme_DeviceDefault_Light_NoActionBar,
+), CarBackHandler {
 
     private val logger = DiagnosticLogger(context, "youtube")
     private var web: WebView? = null
@@ -54,7 +60,7 @@ class CarYouTubeWebPresentation(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val webView = WebView(context).apply {
-            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            setBackgroundColor(CarUi.PAGE)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
@@ -63,7 +69,7 @@ class CarYouTubeWebPresentation(
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             // Dark: the window's theme is dark, so pages see prefers-color-scheme: dark (YouTube follows it);
             // pages with no dark style of their own are darkened by WebView.
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            if (CarUi.dark && WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
                 WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, true)
             }
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -89,7 +95,7 @@ class CarYouTubeWebPresentation(
             }
         }
         web = webView
-        YtAccount.preferDarkTheme()
+        YtAccount.applyTheme(CarUi.dark)
 
         val signedIn = YtAccount.isSignedIn()
         // Android Auto style top bar: back, a search pill with the mic, home, and the account.
@@ -97,7 +103,7 @@ class CarYouTubeWebPresentation(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(4), dp(5), dp(4))
-            background = CarUi.rounded(Color.parseColor("#FF272A2E"), dp(26), Color.parseColor("#1FFFFFFF"), dp(1))
+            background = CarUi.rounded(CarUi.GLASS, dp(26), CarUi.GLASS_EDGE, dp(1))
             isClickable = true
             setOnClickListener { openKeyboard() }
             addView(android.widget.ImageView(context).apply {
@@ -120,7 +126,7 @@ class CarYouTubeWebPresentation(
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            setBackgroundColor(CarUi.PAGE)
             setPadding(dp(14), dp(10), dp(16), dp(8))
             addView(CarUi.iconButton(context, R.drawable.car_ic_back, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { back() })
             addView(pill, LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(12); rightMargin = dp(12) })
@@ -130,21 +136,22 @@ class CarYouTubeWebPresentation(
         // Thin loading line under the bar, like Android Auto's.
         progress = View(context).apply { background = CarUi.rounded(CarUi.ACCENT, dp(2)) }
         progressTrack = FrameLayout(context).apply {
-            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            setBackgroundColor(CarUi.PAGE)
             addView(progress, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            setBackgroundColor(CarUi.PAGE)
             addView(header)
             addView(progressTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
             addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        val rail = CarUi.rail(context, CarUi.Rail.YOUTUBE, onHome = onHome, onAa = onOpenAa, onYouTube = { web?.loadUrl(HOME_URL) }, onRadio = onOpenRadio)
+        val rail = CarUi.rail(context, CarUi.Rail.YOUTUBE, onHome = onHome, onAa = onOpenAa, onYouTube = { web?.loadUrl(HOME_URL) }, onRadio = onOpenRadio,
+            onVoice = { startVoice() })
         root = FrameLayout(context).apply { addView(CarUi.withRail(context, rail, page)) }
         setContentView(root)
         logger.log("youtube web: opening $HOME_URL (signed in=$signedIn)")
-        webView.loadUrl(HOME_URL)
+        if (initialQuery.isNullOrBlank()) webView.loadUrl(HOME_URL) else search(initialQuery)
     }
 
     /** Car Back: keyboard, full screen, then a step back in YouTube; false when there's nowhere to go. */
@@ -208,7 +215,7 @@ class CarYouTubeWebPresentation(
     private fun toast(res: Int) {
         val t = CarUi.text(context, context.getString(res), 16f, CarUi.TEXT, bold = true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = CarUi.rounded(Color.parseColor("#F22B2F34"), dp(22))
+            background = CarUi.rounded(CarUi.SHEET, dp(22), CarUi.GLASS_EDGE, dp(1))
         }
         root.addView(t, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(28) })
         root.postDelayed({ root.removeView(t) }, 4_000)

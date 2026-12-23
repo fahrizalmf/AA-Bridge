@@ -51,6 +51,7 @@ class CarRadioPresentation(
     private lateinit var nowDetail: TextView
     private lateinit var nowState: TextView
     private lateinit var playButton: FrameLayout
+    private var maxArtDp = 148
     private lateinit var favButton: FrameLayout
     private lateinit var list: LinearLayout
     private lateinit var tabPopular: TextView
@@ -88,13 +89,16 @@ class CarRadioPresentation(
         compact = widthDp < 860
         // The panel's inner width decides the controls' size so nothing is cut off on a narrow screen.
         val panelInnerDp = ((widthDp - CarUi.RAIL_DP - 44 - 18) * 0.42f).toInt() - 36
+        // Height left above the dock decides how big the station artwork can be.
+        maxArtDp = (CarUi.screenHeightDp(context) - CarUi.DOCK_DP - 330).coerceIn(72, 148)
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(22), dp(18), dp(22), dp(18))
             addView(nowPlaying(panelInnerDp), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f))
             addView(stationPanel(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f).apply { leftMargin = dp(18) })
         }
-        val rail = CarUi.rail(context, CarUi.Rail.RADIO, onHome = onHome, onAa = onOpenAa, onYouTube = onOpenYouTube, onRadio = {})
+        val rail = CarUi.rail(context, CarUi.Rail.RADIO, onHome = onHome, onAa = onOpenAa, onYouTube = onOpenYouTube, onRadio = {},
+            onVoice = { CarVoice(context, root, logger) { said -> searchStations(said.trim()) }.start() })
         root = FrameLayout(context).apply { addView(CarUi.withRail(context, rail, content, backdrop)) }
         setContentView(root)
         setBackdrop(null, CarUi.APP_RADIO[1])
@@ -128,7 +132,7 @@ class CarRadioPresentation(
         val play = (innerDp * 0.30f).toInt().coerceIn(56, 76)
         val side = (play * 0.76f).toInt()
         val gap = ((innerDp - play - 2 * side) / 2 - 4).coerceIn(8, 24)
-        val artDp = (innerDp * 0.52f).toInt().coerceIn(96, 148)
+        val artDp = (innerDp * 0.52f).toInt().coerceIn(72, maxArtDp)
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER

@@ -102,6 +102,46 @@ class UsbLinkForegroundService : Service() {
         if (it.phase == ConnectionPhase.STREAMING) {
             handler.post { transportReconnectAttempts = 0 }
             AppSettings.setCarConnectedOnce(this)
+            // Once per drive: the Bluetooth audio device connected now is the car's (see CarBluetooth).
+            if (!btLearned) {
+                btLearned = true
+                handler.post {
+                    dev.caraalink.wireless.CarBluetooth.clearOffer(this)
+                    dev.caraalink.wireless.CarBluetooth.learn(this, phoneLog)
+                }
+            }
+        } else if (it.phase == ConnectionPhase.DISCONNECTED || it.phase == ConnectionPhase.ERROR) {
+            btLearned = false
+        }
+    }
+
+    @Volatile private var btLearned = false
+    /** When the car's Bluetooth last dropped: a session ending soon after means the car was switched off. */
+    private var carOffAt = 0L
+    /** This search was started by the car's Bluetooth connecting (not from the phone). */
+    private var searchFromCarBt = false
+
+    /**
+     * The car's Bluetooth dropped, which happens the moment the head unit is switched off: stop the radio and
+     * music and close YouTube now, rather than when the Wi-Fi link times out some seconds later.
+     */
+    private fun onCarBluetoothGone() {
+        // A search the car's Bluetooth started, still only looking: the car is off again, so stop looking.
+        if (searchFromCarBt && isHotspot && !wirelessStreamed && ConnectionStateHolder.snapshot.wireless == WirelessPhase.SEARCHING) {
+            wirelessLog.log("car Bluetooth gone before the head unit connected -- stopping the search")
+            endWireless(WirelessPhase.IDLE)
+            return
+        }
+        if (!AppSettings.stopWithCar(this)) return
+        carOffAt = android.os.SystemClock.elapsedRealtime()
+        phoneLog.log("car Bluetooth gone -- stopping what plays")
+        dev.caraalink.link.CarMedia.stopAll(this, phoneLog, "car Bluetooth off")
+        val s = session
+        if (s != null) {
+            s.closeAppsForCarGone()
+        } else {
+            // No car on the line any more: Android Auto kept for a reconnect would only play on from the phone.
+            dev.caraalink.aa.AaSessionProbe.active?.stop()
         }
     }
 
@@ -137,6 +177,7 @@ class UsbLinkForegroundService : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
         })
         ConnectionStateHolder.addListener(stateListener)
+        dev.caraalink.wireless.CarBluetooth.onCarGone = { onCarBluetoothGone() }
         val filter = IntentFilter(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(detachReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -166,6 +207,7 @@ class UsbLinkForegroundService : Service() {
                 if (intent.getStringExtra(EXTRA_LAN_MODE) == LAN_SAME_WIFI) AppSettings.LanMode.SAME_WIFI
                 else if (intent.getStringExtra(EXTRA_LAN_MODE) == LAN_HOTSPOT) AppSettings.LanMode.HOTSPOT
                 else AppSettings.lanMode(this),
+                fromCarBluetooth = intent.getBooleanExtra(EXTRA_FROM_CAR_BT, false),
             )
             ACTION_START_MIRROR -> startMirror(intent)
             ACTION_RECONNECT -> reconnectNow()
@@ -301,6 +343,7 @@ class UsbLinkForegroundService : Service() {
         session?.stop()
         session = null
         ConnectionStateHolder.removeListener(stateListener)
+        dev.caraalink.wireless.CarBluetooth.onCarGone = null
         detachStopRunnable?.let { handler.removeCallbacks(it) }
         detachStopRunnable = null
         runCatching { unregisterReceiver(detachReceiver) }
@@ -409,6 +452,7 @@ class UsbLinkForegroundService : Service() {
         acquireWifiLock()
         wirelessTarget = target
         wirelessStreamed = false
+        searchFromCarBt = false
         connectFailures = 0
         ConnectionStateHolder.update {
             it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
@@ -423,7 +467,7 @@ class UsbLinkForegroundService : Service() {
      * Wireless for cars whose head unit connects to the phone's hotspot (CarbitLink "Android WiFi").
      * Same protocol and session as Wi-Fi Direct; only finding the car differs (see HotspotFinder).
      */
-    private fun beginHotspot(mode: AppSettings.LanMode) {
+    private fun beginHotspot(mode: AppSettings.LanMode, fromCarBluetooth: Boolean = false) {
         startForegroundWithMic(wireless = true)
         if (ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
             wirelessLog.log("start hotspot ignored: cable session active")
@@ -445,10 +489,14 @@ class UsbLinkForegroundService : Service() {
         val target = RememberedCar(getString(name), HOTSPOT_ADDRESS)
         wirelessTarget = target
         wirelessStreamed = false
+        searchFromCarBt = fromCarBluetooth
         ConnectionStateHolder.update {
             it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
                 phase = ConnectionPhase.DISCONNECTED, target = target)
         }
+        // A head unit that connects by itself as soon as it joins the hotspot is let in straight away.
+        SocketTransport.lanOpen = true
+        SocketTransport.onLanCar = { remote, local -> handler.post { onLanCarConnected(remote, local) } }
         startWirelessSession(fresh = true)
         startHotspotFinder()
         lanMissing = 0
@@ -458,7 +506,8 @@ class UsbLinkForegroundService : Service() {
         handler.removeCallbacks(lanStepPoll)
         handler.post(lanStepPoll)
         // Bounded either way, so opening the app at home doesn't search all day: longer with auto-reconnect.
-        val searchMs = if (AppSettings.autoReconnect(this)) LAN_SEARCH_MS else HOTSPOT_SEARCH_MS
+        // Started by the car's Bluetooth: the driver is in the car, so wait longer for the hotspot to come on.
+        val searchMs = if (fromCarBluetooth) CAR_BT_SEARCH_MS else if (AppSettings.autoReconnect(this)) LAN_SEARCH_MS else HOTSPOT_SEARCH_MS
         hotspotDeadline = android.os.SystemClock.elapsedRealtime() + searchMs
         armWirelessTimeout(searchMs) { endWireless(WirelessPhase.NOT_FOUND) }
     }
@@ -466,12 +515,34 @@ class UsbLinkForegroundService : Service() {
     private fun startHotspotFinder() {
         hotspotFinder?.stop()
         val sameWifi = lanMode == AppSettings.LanMode.SAME_WIFI
-        hotspotFinder = HotspotFinder(this, wirelessLog, sameWifi, AppSettings.lastHeadUnitHost(this, lanMode)) { host, local ->
+        hotspotFinder = HotspotFinder(this, wirelessLog, sameWifi, AppSettings.lastHeadUnitHost(this, lanMode), onDeviceSeen = { host ->
+            lanDevice = host
+            if (carHost == null && isHotspot) ConnectionStateHolder.update { it.copy(lanStep = LanStep.DEVICE_ON_NETWORK, lanHost = host) }
+        }) { host, local ->
             if (wirelessTarget?.address != HOTSPOT_ADDRESS) return@HotspotFinder
             SocketTransport.hotspotPeer = host
             SocketTransport.hotspotLocal = local?.hostAddress
             wirelessListener.onCarReachable(host, local)
         }.also { it.start() }
+    }
+
+    /**
+     * The head unit connected to us on its own (it does that right after joining the hotspot): no hello
+     * needed; stop looking and wait for its session to start.
+     */
+    private fun onLanCarConnected(remote: String, local: String?) {
+        if (stopping || !isHotspot) return
+        if (carHost?.first == remote) return
+        wirelessLog.log("head unit $remote came by itself -- no search needed")
+        hotspotFinder?.stop()
+        hotspotFinder = null
+        carHost = remote to runCatching { local?.let { InetAddress.getByName(it) } }.getOrNull()
+        ConnectionStateHolder.update { it.copy(lanStep = LanStep.CAR_FOUND, lanHost = remote) }
+        val phase = ConnectionStateHolder.snapshot.wireless
+        if (phase == WirelessPhase.SEARCHING) {
+            ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.CONNECTING) }
+            armWirelessTimeout(CONNECT_TIMEOUT_MS) { onAttemptFailed() }
+        }
     }
 
     private val isHotspot get() = wirelessTarget?.address == HOTSPOT_ADDRESS
@@ -657,8 +728,22 @@ class UsbLinkForegroundService : Service() {
         session = null
         if (stopping || (wirelessLink == null && !isHotspot)) return
         wirelessLog.log("wireless session ended: $reason")
+        val gone = reason.startsWith("head unit gone") || reason.startsWith("phone's Wi-Fi")
+        // The car was switched off (its Bluetooth went just before, or it is gone and its Bluetooth is off):
+        // disconnect everything instead of waiting on a car that isn't coming back this drive. The next
+        // drive starts by itself when the car's Bluetooth connects.
+        val btOff = android.os.SystemClock.elapsedRealtime() - carOffAt < CAR_OFF_GRACE_MS ||
+            (gone && dev.caraalink.wireless.CarBluetooth.carConnected == false)
+        if (isHotspot && wirelessStreamed && btOff && AppSettings.stopWithCar(this)) {
+            wirelessLog.log("car switched off -- disconnecting everything")
+            dev.caraalink.aa.AaSessionProbe.active?.stop()
+            endWireless(WirelessPhase.IDLE)
+            return
+        }
+        // Nothing to show Android Auto on any more: close it, so nothing of it plays on from the phone.
+        if (gone && AppSettings.stopWithCar(this)) dev.caraalink.aa.AaSessionProbe.active?.stop()
         // Hotspot/same Wi-Fi after a drive was going: reconnect on our own, no Wi-Fi toggling on the car.
-        if (isHotspot && wirelessStreamed && reconnectUntil == 0L) armLanReconnect()
+        if (isHotspot && wirelessStreamed && reconnectUntil == 0L) armLanReconnect(short = gone)
         val host = carHost
         startWirelessSession()
         if (host == null) {
@@ -672,8 +757,10 @@ class UsbLinkForegroundService : Service() {
      * After a drop on hotspot/same Wi-Fi: with auto-reconnect on, keep trying for as long as the phone's
      * hotspot (or Wi-Fi) is there, up to a few hours; [lanWatch] ends it once that network is gone.
      */
-    private fun armLanReconnect() {
-        val window = if (AppSettings.autoReconnect(this)) LAN_RECONNECT_MAX_MS else RECONNECT_WINDOW_MS
+    private fun armLanReconnect(short: Boolean = false) {
+        // The head unit vanished (switched off?): look for it a while, not for hours.
+        val window = if (short) CAR_GONE_RECONNECT_MS
+            else if (AppSettings.autoReconnect(this)) LAN_RECONNECT_MAX_MS else RECONNECT_WINDOW_MS
         reconnectUntil = android.os.SystemClock.elapsedRealtime() + window
         wirelessLog.log("reconnecting to the head unit (for up to ${window / 60_000} min while the network is up)")
         ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.RECONNECTING) }
@@ -681,6 +768,8 @@ class UsbLinkForegroundService : Service() {
     }
 
     private var lanMissing = 0
+    /** A device seen on the hotspot that isn't answering as a head unit yet (for the checklist). */
+    private var lanDevice: String? = null
     /** The hotspot/Wi-Fi was up at some point of this search (so it going away means the drive is over). */
     private var lanSeen = false
 
@@ -691,8 +780,13 @@ class UsbLinkForegroundService : Service() {
             val up = HotspotFinder.hasLocalNetwork(lanMode == AppSettings.LanMode.SAME_WIFI)
             if (up) lanSeen = true
             if (carHost == null) {
-                val step = if (up) LanStep.WAITING_FOR_CAR else LanStep.NO_NETWORK
-                if (ConnectionStateHolder.snapshot.lanStep != step) ConnectionStateHolder.update { it.copy(lanStep = step, lanHost = null) }
+                if (!up) lanDevice = null
+                val step = when {
+                    !up -> LanStep.NO_NETWORK
+                    lanDevice != null -> LanStep.DEVICE_ON_NETWORK
+                    else -> LanStep.WAITING_FOR_CAR
+                }
+                if (ConnectionStateHolder.snapshot.lanStep != step) ConnectionStateHolder.update { it.copy(lanStep = step, lanHost = lanDevice) }
             }
             handler.postDelayed(this, 2_000)
         }
@@ -740,6 +834,9 @@ class UsbLinkForegroundService : Service() {
 
     private fun closeWireless(disconnect: Boolean) {
         cancelWirelessTimeout()
+        lanDevice = null
+        SocketTransport.lanOpen = false
+        SocketTransport.onLanCar = null
         handler.removeCallbacks(lanWatch)
         handler.removeCallbacks(lanStepPoll)
         ConnectionStateHolder.update { it.copy(lanStep = null, lanHost = null) }
@@ -955,6 +1052,12 @@ class UsbLinkForegroundService : Service() {
         private const val LAN_RECONNECT_MAX_MS = 3 * 60 * 60_000L
         /** First search with auto-reconnect on: time to start the car and let the head unit boot and join. */
         private const val LAN_SEARCH_MS = 5 * 60_000L
+        /** Search started by the car's Bluetooth connecting; it ends sooner if that Bluetooth goes again. */
+        private const val CAR_BT_SEARCH_MS = 20 * 60_000L
+        /** Head unit gone without a Bluetooth sign: look for it this long (a stop to refuel), then give up. */
+        private const val CAR_GONE_RECONNECT_MS = 10 * 60_000L
+        private const val CAR_OFF_GRACE_MS = 90_000L
+        const val EXTRA_FROM_CAR_BT = "from_car_bt"
         const val EXTRA_LAN_MODE = "lan_mode"
         const val LAN_HOTSPOT = "hotspot"
         const val LAN_SAME_WIFI = "same_wifi"

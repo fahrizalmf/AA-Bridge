@@ -143,7 +143,7 @@
     <string name="home_connect_same_wifi_hint">Phone and head unit on one Wi-Fi, or the phone joined the head unit\'s Wi-Fi</string>
     <string name="home_connect_wifi_direct">Other cars: Wi-Fi Direct</string>
     <string name="home_battery_title">Keep wireless connected with the screen off</string>
-    <string name="home_battery_hint">Tap and allow AA Bridge to skip battery optimisation</string>
+    <string name="home_battery_hint">Tap and allow AA Bridge to skip battery optimisation. Also needed to connect by itself when you get in the car.</string>
     <string name="home_car_youtube">YouTube on car</string>
     <string name="home_car_youtube_hint">Plays on the car screen</string>
     <string name="home_car_radio">Radio on car</string>
@@ -242,6 +242,22 @@
     <string name="lan_tip">Head unit doesn\'t join? Set the hotspot to 2.4 GHz and WPA2 (not WPA3), and keep its name and password the same.</string>
     <string name="home_now_playing_title">Show what\'s playing on the car</string>
     <string name="home_now_playing_hint">Allow notification access, so the car Home shows Spotify, YouTube Music and others</string>
+    <string name="lan_step_device_hint">Something joined the hotspot (%1$s) but isn\'t answering as a head unit yet. On the head unit, open its phone-link app (EasyConnection / CarbitLink) and choose wireless.</string>
+    <string name="lan_restart_hotspot">Still stuck? Turn the phone\'s hotspot off and on</string>
+    <string name="home_bt_title">Connect as soon as you get in</string>
+    <string name="home_bt_hint">Allow Nearby devices: when the phone joins the car\'s Bluetooth, AA Bridge connects to the head unit by itself</string>
+    <string name="car_bt_channel">Car detected</string>
+    <string name="car_bt_detected_title">Car detected</string>
+    <string name="car_bt_detected_text">Tap to connect AA Bridge to the head unit</string>
     <string name="home_mic_title">Allow the microphone</string>
     <string name="home_mic_hint">For voice search on the car (YouTube, radio)</string>
+    <!-- Car dock and Home widgets (Indonesian, like the greeting) -->
+    <string name="car_dock_navi">Navi</string>
+    <string name="car_dock_home">Home</string>
+    <string name="car_dock_background">Latar</string>
+    <string name="car_widget_nav">Navigasi</string>
+    <string name="car_widget_nav_open">Buka Maps</string>
+    <string name="car_widget_shortcuts">Pintasan Cepat</string>
+    <string name="car_widget_weather_wait">Memuat cuaca…</string>
+    <string name="car_widget_weather_none">Cuaca tidak tersedia</string>
 </resources>

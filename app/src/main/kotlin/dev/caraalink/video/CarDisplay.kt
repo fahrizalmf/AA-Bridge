@@ -49,6 +49,40 @@ class CarDisplay(
     private val gesture = GestureRecorder()
     private var gestureOnPhone = false
 
+    /**
+     * Day/night: checked every minute (and right away when Settings changes it); a change rebuilds the screen
+     * in the new look. Not while YouTube is open, where rebuilding would reload the video: it follows on the
+     * next screen.
+     */
+    private val themeTick = object : Runnable {
+        override fun run() {
+            refreshTheme()
+            main.postDelayed(this, 60_000)
+        }
+    }
+    private val themePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "car_theme") main.post { refreshTheme() }
+    }
+    private var themeWatching = false
+
+    /** What was said to the voice button on the car Home, for the YouTube screen about to open. */
+    private var youTubeQuery: String? = null
+
+    private fun refreshTheme() {
+        if (carDisplay == null || mode == Mode.YOUTUBE || mode == Mode.AA || mirror != null) return
+        if (CarTheme.isDark(context) != CarUi.dark) {
+            logger.log("car look: ${if (CarTheme.isDark(context)) "night (dark)" else "day (light)"}")
+            showCurrent()
+        }
+    }
+
+    private fun watchTheme() {
+        if (themeWatching) return
+        themeWatching = true
+        main.postDelayed(themeTick, 60_000)
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).registerOnSharedPreferenceChangeListener(themePrefs)
+    }
+
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
         val dpi = (minOf(w, h) / 720f * 213).toInt().coerceIn(120, 320)
@@ -68,6 +102,7 @@ class CarDisplay(
             existing.resize(w, h, dpi)
             existing.surface = own
         }
+        watchTheme()
         if (m != null) m.attach(surface, w, h, dpi) else showCurrent()
     }
 
@@ -183,6 +218,7 @@ class CarDisplay(
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
+        CarTheme.apply(context)
         presentation?.dismiss()
         presentation = try {
             when {
@@ -191,10 +227,12 @@ class CarDisplay(
                 mode == Mode.YOUTUBE && dev.caraalink.settings.AppSettings.youtubeBuiltInPlayer(context) -> CarYouTubePresentation(
                     context, display, onHome = { closeApp() },
                     onOpenAa = { leaveAppFor(onOpenAa) }, onOpenRadio = { onOpenApp(Mode.RADIO) },
+                    initialQuery = youTubeQuery.also { youTubeQuery = null },
                 )
                 mode == Mode.YOUTUBE -> CarYouTubeWebPresentation(
                     context, display, onHome = { closeApp() },
                     onOpenAa = { leaveAppFor(onOpenAa) }, onOpenRadio = { onOpenApp(Mode.RADIO) },
+                    initialQuery = youTubeQuery.also { youTubeQuery = null },
                 )
                 mode == Mode.RADIO -> CarRadioPresentation(
                     context, display, onHome = { closeApp() },
@@ -207,6 +245,10 @@ class CarDisplay(
                         context, display, onOpenAa = onOpenAa,
                         onOpenYouTube = { onOpenApp(Mode.YOUTUBE) },
                         onOpenRadio = { onOpenApp(Mode.RADIO) },
+                        onSearchYouTube = { query ->
+                            youTubeQuery = query
+                            onOpenApp(Mode.YOUTUBE)
+                        },
                     )
                 }
                 else -> {
@@ -289,7 +331,25 @@ class CarDisplay(
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 
+    /**
+     * The head unit went away (switched off, Bluetooth gone): leave YouTube or Radio for the car Home, so
+     * nothing keeps playing on the phone for a car that is no longer there. The radio itself is stopped by
+     * the caller (CarMedia.stopAll).
+     */
+    fun closeAppsForCarGone() = main.post {
+        if (!inApp) return@post
+        logger.log("car gone -- closing ${mode.name.lowercase()}")
+        mode = Mode.STATUS
+        screen = CarScreen.CLOSED
+        showCurrent()
+    }
+
     fun release() = main.post {
+        main.removeCallbacks(themeTick)
+        if (themeWatching) {
+            themeWatching = false
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).unregisterOnSharedPreferenceChangeListener(themePrefs)
+        }
         mirror?.end()
         presentation?.dismiss()
         presentation = null

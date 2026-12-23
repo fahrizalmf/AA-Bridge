@@ -224,7 +224,7 @@ class CarStatusPresentation(
     private fun openButton(label: Int = R.string.car_open_aa) = TextView(context).apply {
         setText(label)
         textSize = 22f
-        setTextColor(Color.WHITE)
+        setTextColor(CarUi.ON_ACCENT)
         typeface = Typeface.DEFAULT_BOLD
         setPadding(dp(40), dp(18), dp(40), dp(18))
         background = GradientDrawable().apply { setColor(BRAND); cornerRadius = dp(40).toFloat() }
@@ -240,15 +240,15 @@ class CarStatusPresentation(
     ).toInt()
 
     private companion object {
-        // The car screens' dark Android Auto-style palette, via CarUi.
-        val BACKGROUND = CarUi.BACKGROUND
-        val SURFACE = CarUi.GLASS_STRONG
-        val HIGHLIGHT = CarUi.ACCENT_SOFT
-        val ACCENT = CarUi.ACCENT
-        val BRAND = CarUi.ACCENT
-        val MUTED = CarUi.MUTED
-        val TEXT = CarUi.TEXT
-        val AMBER = CarUi.AMBER
+        // The car screens' palette (day or night), via CarUi; read each time so it follows the theme.
+        val BACKGROUND get() = CarUi.BACKGROUND
+        val SURFACE get() = CarUi.GLASS_STRONG
+        val HIGHLIGHT get() = CarUi.ACCENT_SOFT
+        val ACCENT get() = CarUi.ACCENT
+        val BRAND get() = CarUi.ACCENT
+        val MUTED get() = CarUi.MUTED
+        val TEXT get() = CarUi.TEXT
+        val AMBER get() = CarUi.AMBER
         // About 5 car pixels per QR module, so a phone camera picks it up from the passenger seat.
         const val QR_DP = 200
         const val CARD_DP = 360

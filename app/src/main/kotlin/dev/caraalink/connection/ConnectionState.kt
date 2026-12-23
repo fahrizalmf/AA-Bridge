@@ -28,6 +28,11 @@ enum class LanStep {
     NO_NETWORK,
     /** The network is up; the head unit hasn't shown up on it. */
     WAITING_FOR_CAR,
+    /**
+     * Something joined the hotspot ([ConnectionSnapshot.lanHost]) but doesn't answer as a head unit yet:
+     * usually the head unit on the Wi-Fi with its phone-link app not in wireless mode.
+     */
+    DEVICE_ON_NETWORK,
     /** The head unit answered; saying hello / waiting for it to connect back. */
     CAR_FOUND,
 }

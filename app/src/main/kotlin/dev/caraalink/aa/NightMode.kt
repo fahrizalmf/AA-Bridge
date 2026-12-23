@@ -17,7 +17,7 @@ object NightMode {
     fun current(context: Context): Boolean? =
         lastLocation(context)?.let { isNight(it.latitude, it.longitude, System.currentTimeMillis()) }
 
-    private fun lastLocation(context: Context): Location? {
+    fun lastLocation(context: Context): Location? {
         if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             return null
         }

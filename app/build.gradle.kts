@@ -129,5 +129,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.4")
 
     testImplementation("junit:junit:4.13.2")
+    // Unit tests run on the JVM, where Android's org.json is only a stub that throws: use the real one there.
+    testImplementation("org.json:json:20240303")
     testImplementation("org.mockito:mockito-core:5.11.0")
 }

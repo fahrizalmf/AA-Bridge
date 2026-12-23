@@ -30,7 +30,7 @@ import dev.caraalink.radio.Station
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
+import dev.caraalink.settings.Lang
 
 /**
  * The car's home screen, like an electric car's: the greeting with the owner's name, the date and today's
@@ -165,7 +165,15 @@ class CarHomePresentation(
 
     // ---- Greeting over the wallpaper ----------------------------------------------------------------
 
+    /** The greeting on the left, the time large in the top-right corner. */
     private fun header(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(greeting(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        addView(CarUi.bigClock(context, if (compact) 54f else 66f), wrap().apply { leftMargin = dp(16); rightMargin = dp(4) })
+    }
+
+    private fun greeting(): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(6), 0, 0, 0)
@@ -198,7 +206,7 @@ class CarHomePresentation(
     private fun updateDay() {
         if (!::greetingLine.isInitialized) return
         val now = Calendar.getInstance()
-        val greeting = context.getString(
+        val greeting = Lang.str(context, 
             when (now.get(Calendar.HOUR_OF_DAY)) {
                 in 4..10 -> R.string.car_greeting_morning
                 in 11..14 -> R.string.car_greeting_afternoon
@@ -219,9 +227,9 @@ class CarHomePresentation(
         // The weather is looked at again every 30 minutes (it is cached that long).
         if (::weatherTemp.isInitialized && now.get(Calendar.MINUTE) % 30 == 0) refreshWeather()
         // Indonesian like the greeting and the odd-even line, whatever the phone's language.
-        date.text = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.forLanguageTag("id-ID")).format(Date())
+        date.text = SimpleDateFormat("EEEE, d MMMM yyyy", Lang.effective(context)).format(Date())
         val odd = OddEven.today(now)
-        oddEven.text = context.getString(R.string.car_odd_even_today, context.getString(if (odd) R.string.car_odd else R.string.car_even))
+        oddEven.text = Lang.str(context, R.string.car_odd_even_today, Lang.str(context, if (odd) R.string.car_odd else R.string.car_even))
         val color = if (odd) CarUi.AMBER else CarUi.ACCENT
         oddEven.setTextColor(color)
         val fill = if (CarUi.dark) 46 else 28
@@ -245,15 +253,21 @@ class CarHomePresentation(
         }, FrameLayout.LayoutParams(dp(sizeDp * 52 / 100), dp(sizeDp * 52 / 100), Gravity.CENTER))
     }
 
+    /** The navigation picture: a bit of map with a route, the car's position and the destination. */
+    private fun mapTile(): View = ImageView(context).apply {
+        setImageResource(R.drawable.car_nav_tile)
+        elevation = dp(3).toFloat()
+    }
+
     /** Navigation: opens Android Auto (Google Maps, Waze, ...). */
     private fun navCard(): View = glassCard().apply {
         isClickable = true
         setOnClickListener { onOpenAa() }
         CarUi.pressable(this)
-        addView(appSquare(R.drawable.car_ic_nav, CarUi.APP_AA, 54), LinearLayout.LayoutParams(dp(54), dp(54)))
+        addView(mapTile(), LinearLayout.LayoutParams(dp(58), dp(58)))
         addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-        addView(CarUi.text(context, context.getString(R.string.car_widget_nav), if (compact) 17f else 19f, CarUi.TEXT, bold = true).apply { maxLines = 1 })
-        addView(CarUi.text(context, context.getString(R.string.car_widget_nav_open), 13f, CarUi.TEXT, bold = true).apply {
+        addView(CarUi.text(context, Lang.str(context, R.string.car_widget_nav), if (compact) 17f else 19f, CarUi.TEXT, bold = true).apply { maxLines = 1 })
+        addView(CarUi.text(context, Lang.str(context, R.string.car_widget_nav_open), 13f, CarUi.TEXT, bold = true).apply {
             maxLines = 1
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = CarUi.rounded(CarUi.GLASS_STRONG, dp(16))
@@ -269,12 +283,12 @@ class CarHomePresentation(
                 setImageResource(R.drawable.car_ic_bolt)
                 imageTintList = ColorStateList.valueOf(CarUi.ACCENT)
             }, LinearLayout.LayoutParams(dp(18), dp(18)))
-            addView(CarUi.text(context, context.getString(R.string.car_widget_shortcuts), 14f, CarUi.TEXT, bold = true).apply { maxLines = 1 },
+            addView(CarUi.text(context, Lang.str(context, R.string.car_widget_shortcuts), 14f, CarUi.TEXT, bold = true).apply { maxLines = 1 },
                 wrap().apply { leftMargin = dp(6) })
         })
         val size = if (compact) 46 else 54
         val items = listOf(
-            Triple(R.drawable.car_ic_car, CarUi.APP_AA, R.string.car_dock_navi) to onOpenAa,
+            Triple(R.drawable.car_nav_tile, CarUi.APP_AA, R.string.car_dock_navi) to onOpenAa,
             Triple(R.drawable.car_ic_video, CarUi.APP_VIDEO, R.string.car_tile_youtube) to onOpenYouTube,
             Triple(R.drawable.car_ic_radio, CarUi.APP_RADIO, R.string.car_tile_radio) to onOpenRadio,
             Triple(R.drawable.car_ic_palette, intArrayOf(Color.parseColor("#B388FF"), Color.parseColor("#7C4DFF")), R.string.car_dock_background) to { nextBackground() },
@@ -290,8 +304,8 @@ class CarHomePresentation(
                         isClickable = true
                         setOnClickListener { action() }
                         CarUi.pressable(this)
-                        addView(appSquare(icon, colors, size), LinearLayout.LayoutParams(dp(size), dp(size)))
-                        addView(CarUi.text(context, context.getString(label), 12f, CarUi.TEXT).apply { maxLines = 1; gravity = Gravity.CENTER },
+                        addView(if (icon == R.drawable.car_nav_tile) mapTile() else appSquare(icon, colors, size), LinearLayout.LayoutParams(dp(size), dp(size)))
+                        addView(CarUi.text(context, Lang.str(context, label), 12f, CarUi.TEXT).apply { maxLines = 1; gravity = Gravity.CENTER },
                             wrap().apply { topMargin = dp(5) })
                     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
                 }
@@ -318,7 +332,7 @@ class CarHomePresentation(
             weatherTemp = CarUi.text(context, "--°", if (compact) 28f else 34f, CarUi.TEXT, bold = true).apply { maxLines = 1 }
             addView(weatherTemp, wrap().apply { leftMargin = dp(8) })
         })
-        weatherText = CarUi.text(context, context.getString(R.string.car_widget_weather_wait), 14f, CarUi.TEXT, bold = true).apply {
+        weatherText = CarUi.text(context, Lang.str(context, R.string.car_widget_weather_wait), 14f, CarUi.TEXT, bold = true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -335,20 +349,20 @@ class CarHomePresentation(
     private fun showWeather(r: CarWeather.Report?) {
         if (!::weatherTemp.isInitialized) return
         if (r == null) {
-            weatherText.text = context.getString(R.string.car_widget_weather_none)
+            weatherText.text = Lang.str(context, R.string.car_widget_weather_none)
             return
         }
         weatherIcon.setImageResource(CarWeather.icon(r.code, r.isDay))
         weatherIcon.imageTintList = ColorStateList.valueOf(CarWeather.color(r.code, r.isDay))
         weatherTemp.text = "${r.temp}°"
-        weatherText.text = CarWeather.label(r.code)
+        weatherText.text = Lang.str(context, CarWeather.labelRes(r.code))
         weatherCity.text = r.city.orEmpty()
         forecast.removeAllViews()
         for (d in r.days) {
             forecast.addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                addView(CarUi.text(context, d.label, 11f, CarUi.MUTED).apply { maxLines = 1 })
+                addView(CarUi.text(context, CarWeather.dayName(context, d.dayOfWeek), 11f, CarUi.MUTED).apply { maxLines = 1 })
                 addView(ImageView(context).apply {
                     setImageResource(CarWeather.icon(d.code))
                     imageTintList = ColorStateList.valueOf(CarWeather.color(d.code))
@@ -499,15 +513,15 @@ class CarHomePresentation(
         val active = radioState == RadioPlayer.State.PLAYING || radioState == RadioPlayer.State.BUFFERING
         sourceIcon.setImageResource(R.drawable.car_ic_radio)
         sourceIcon.imageTintList = ColorStateList.valueOf(CarUi.AMBER)
-        sourceLabel.text = context.getString(R.string.car_tile_radio).uppercase()
-        title.text = s?.name ?: context.getString(R.string.car_tile_radio)
-        subtitle.text = s?.let { detail(it) }?.ifBlank { null } ?: context.getString(R.string.car_radio_live)
+        sourceLabel.text = Lang.str(context, R.string.car_tile_radio).uppercase()
+        title.text = s?.name ?: Lang.str(context, R.string.car_tile_radio)
+        subtitle.text = s?.let { detail(it) }?.ifBlank { null } ?: Lang.str(context, R.string.car_radio_live)
         state.text = when {
-            s == null -> context.getString(R.string.car_radio_pick)
-            radioState == RadioPlayer.State.PLAYING -> "●  " + context.getString(R.string.car_radio_live_badge)
-            radioState == RadioPlayer.State.BUFFERING -> context.getString(R.string.car_radio_state_buffering)
-            radioState == RadioPlayer.State.ERROR -> context.getString(R.string.car_radio_state_error)
-            else -> context.getString(R.string.car_radio_tap_play)
+            s == null -> Lang.str(context, R.string.car_radio_pick)
+            radioState == RadioPlayer.State.PLAYING -> "●  " + Lang.str(context, R.string.car_radio_live_badge)
+            radioState == RadioPlayer.State.BUFFERING -> Lang.str(context, R.string.car_radio_state_buffering)
+            radioState == RadioPlayer.State.ERROR -> Lang.str(context, R.string.car_radio_state_error)
+            else -> Lang.str(context, R.string.car_radio_tap_play)
         }
         state.setTextColor(if (radioState == RadioPlayer.State.ERROR) CarUi.RED else CarUi.ACCENT)
         equalizer.playing = radioState == RadioPlayer.State.PLAYING
@@ -521,7 +535,7 @@ class CarHomePresentation(
 
     private fun renderPhone(now: NowPlaying) {
         showingPhone = true
-        val appName = PhoneMedia.appName(context, now.packageName) ?: context.getString(R.string.car_phone_music)
+        val appName = PhoneMedia.appName(context, now.packageName) ?: Lang.str(context, R.string.car_phone_music)
         val icon = PhoneMedia.appIcon(context, now.packageName)
         if (icon != null) {
             sourceIcon.imageTintList = null
@@ -531,9 +545,9 @@ class CarHomePresentation(
             sourceIcon.imageTintList = ColorStateList.valueOf(CarUi.ACCENT)
         }
         sourceLabel.text = appName.uppercase()
-        title.text = now.title.ifBlank { context.getString(R.string.car_phone_music_title) }
+        title.text = now.title.ifBlank { Lang.str(context, R.string.car_phone_music_title) }
         subtitle.text = now.artist.ifBlank { appName }
-        state.text = context.getString(if (now.playing) R.string.car_phone_playing else R.string.car_phone_paused)
+        state.text = Lang.str(context, if (now.playing) R.string.car_phone_playing else R.string.car_phone_paused)
         state.setTextColor(CarUi.ACCENT)
         equalizer.playing = now.playing
         setPlayIcon(if (now.playing) R.drawable.car_ic_pause else R.drawable.car_ic_play)
@@ -606,7 +620,7 @@ class CarHomePresentation(
 
     companion object {
         private const val GAP = 14
-        private const val HEADER_DP = 78
+        private const val HEADER_DP = 86
 
         /** "Selamat pagi, Fahrizal", or just "Selamat pagi" without a name. */
         fun greetingText(greeting: String, name: String) = if (name.isBlank()) greeting else "$greeting, ${name.trim()}"

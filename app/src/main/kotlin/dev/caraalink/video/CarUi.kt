@@ -19,6 +19,7 @@ import dev.caraalink.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import dev.caraalink.settings.Lang
 
 /**
  * Look of the car screens, after today's electric-car head units: a glass dock along the bottom with the
@@ -280,7 +281,7 @@ object CarUi {
                     setImageResource(icon)
                     imageTintList = ColorStateList.valueOf(if (on) ACCENT else TEXT)
                 }, LinearLayout.LayoutParams(dp(context, 28), dp(context, 28)))
-                addView(text(context, context.getString(label), 12f, if (on) ACCENT else MUTED, bold = on).apply { maxLines = 1; gravity = Gravity.CENTER },
+                addView(text(context, Lang.str(context, label), 12f, if (on) ACCENT else MUTED, bold = on).apply { maxLines = 1; gravity = Gravity.CENTER },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 2) })
             }
         }
@@ -292,7 +293,7 @@ object CarUi {
         val status = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            addView(clock(context))
+            // The time is big in the top-right corner of the screens now (bigClock); the dock keeps the battery.
             addView(battery(context), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         addView(group(
@@ -337,8 +338,8 @@ object CarUi {
             setImageResource(R.drawable.car_ic_battery)
             imageTintList = ColorStateList.valueOf(MUTED)
         }
-        val label = text(context, "", 12f, MUTED, bold = true).apply { gravity = Gravity.CENTER }
-        addView(icon, LinearLayout.LayoutParams(dp(context, 16), dp(context, 16)))
+        val label = text(context, "", 14f, MUTED, bold = true).apply { gravity = Gravity.CENTER }
+        addView(icon, LinearLayout.LayoutParams(dp(context, 20), dp(context, 20)))
         addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(context, 2) })
         val main = Handler(Looper.getMainLooper())
         val tick = object : Runnable {
@@ -356,6 +357,19 @@ object CarUi {
             override fun onViewAttachedToWindow(v: View) = tick.run()
             override fun onViewDetachedFromWindow(v: View) = main.removeCallbacks(tick)
         })
+    }
+
+    /** Outfit Medium (SIL Open Font License, see assets/licenses): round, open figures, easy to read at a glance. */
+    fun clockFont(context: Context): Typeface =
+        runCatching { context.resources.getFont(R.font.outfit_medium) }.getOrDefault(MEDIUM)
+
+    /** The time, large, for the top-right corner of the car screens. */
+    fun bigClock(context: Context, sizeSp: Float): TextView = clock(context).apply {
+        textSize = sizeSp
+        typeface = clockFont(context)
+        includeFontPadding = false
+        letterSpacing = -0.01f
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
     }
 
     /** HH:mm, refreshed while on screen. */

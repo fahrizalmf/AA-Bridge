@@ -23,6 +23,7 @@ import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.radio.RadioPlayer
 import dev.caraalink.radio.RadioStations
 import dev.caraalink.radio.Station
+import dev.caraalink.settings.Lang
 
 /**
  * Online radio on the car screen, Android Auto media style: the station's logo blown up and blurred
@@ -149,7 +150,7 @@ class CarRadioPresentation(
                 elevation = dp(8).toFloat()
             }
             addView(art, LinearLayout.LayoutParams(dp(artDp), dp(artDp)))
-            nowName = CarUi.text(context, context.getString(R.string.car_radio_pick), if (compact) 19f else 22f, CarUi.TEXT, bold = true).apply {
+            nowName = CarUi.text(context, Lang.str(context, R.string.car_radio_pick), if (compact) 19f else 22f, CarUi.TEXT, bold = true).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -205,14 +206,16 @@ class CarRadioPresentation(
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 background = CarUi.glass(context, 40)
-                tabPopular = segment(context.getString(R.string.car_radio_popular)) { showTab(Tab.POPULAR) }
-                tabFavorites = segment(context.getString(R.string.car_radio_favorites)) { showTab(Tab.FAVORITES) }
+                tabPopular = segment(Lang.str(context, R.string.car_radio_popular)) { showTab(Tab.POPULAR) }
+                tabFavorites = segment(Lang.str(context, R.string.car_radio_favorites)) { showTab(Tab.FAVORITES) }
                 addView(tabPopular)
                 addView(tabFavorites)
             }
             addView(segments)
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             addView(CarUi.iconButton(context, R.drawable.car_ic_search, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { openKeyboard() })
+            // The time, big, in the top-right corner as on the car Home.
+            addView(CarUi.bigClock(context, 40f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(16) })
         }
         addView(header)
         list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -252,7 +255,7 @@ class CarRadioPresentation(
                 Tab.FAVORITES -> R.string.car_radio_no_favorites
                 Tab.SEARCH -> R.string.car_radio_no_results
             }
-            list.addView(CarUi.text(context, context.getString(msg), 20f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
+            list.addView(CarUi.text(context, Lang.str(context, msg), 20f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
             return
         }
         for (s in showing) list.addView(row(s), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -308,13 +311,13 @@ class CarRadioPresentation(
     private fun render(state: RadioPlayer.State, station: Station?) {
         if (!::nowName.isInitialized) return
         val playing = state == RadioPlayer.State.PLAYING || state == RadioPlayer.State.BUFFERING
-        nowName.text = station?.name ?: context.getString(R.string.car_radio_pick)
+        nowName.text = station?.name ?: Lang.str(context, R.string.car_radio_pick)
         nowDetail.text = station?.let { detail(it) } ?: ""
         nowState.text = when (state) {
-            RadioPlayer.State.PLAYING -> "●  " + context.getString(R.string.car_radio_live_badge)
-            RadioPlayer.State.BUFFERING -> context.getString(R.string.car_radio_state_buffering)
-            RadioPlayer.State.ERROR -> context.getString(R.string.car_radio_state_error)
-            RadioPlayer.State.STOPPED -> context.getString(if (station != null) R.string.car_radio_state_stopped else R.string.car_radio_live)
+            RadioPlayer.State.PLAYING -> "●  " + Lang.str(context, R.string.car_radio_live_badge)
+            RadioPlayer.State.BUFFERING -> Lang.str(context, R.string.car_radio_state_buffering)
+            RadioPlayer.State.ERROR -> Lang.str(context, R.string.car_radio_state_error)
+            RadioPlayer.State.STOPPED -> Lang.str(context, if (station != null) R.string.car_radio_state_stopped else R.string.car_radio_live)
         }
         nowState.setTextColor(if (state == RadioPlayer.State.ERROR) CarUi.RED else CarUi.ACCENT)
         CarUi.setIcon(playButton, if (playing) R.drawable.car_ic_stop else R.drawable.car_ic_play)
@@ -377,10 +380,10 @@ class CarRadioPresentation(
 
     private fun searchStations(query: String) {
         if (query.isBlank()) return
-        searchLabel = context.getString(R.string.car_radio_results_for, query.trim())
+        searchLabel = Lang.str(context, R.string.car_radio_results_for, query.trim())
         showTab(Tab.SEARCH, emptyList())
         list.removeAllViews()
-        list.addView(CarUi.text(context, context.getString(R.string.car_radio_searching), 18f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
+        list.addView(CarUi.text(context, Lang.str(context, R.string.car_radio_searching), 18f, CarUi.MUTED).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
         Thread({
             val found = RadioStations.search(query, logger)
             main.post { showTab(Tab.SEARCH, found) }

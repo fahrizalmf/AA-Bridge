@@ -107,7 +107,7 @@
         <item>photo</item>
     </string-array>
     <string-array name="youtube_mode_entries">
-        <item>YouTube website (sign-in, dark)</item>
+        <item>YouTube website (sign-in)</item>
         <item>Built-in player (no sign-in)</item>
     </string-array>
     <string-array name="youtube_mode_values">
@@ -123,5 +123,15 @@
         <item>auto</item>
         <item>light</item>
         <item>dark</item>
+    </string-array>
+    <string-array name="app_language_entries">
+        <item>Phone\'s language</item>
+        <item>English</item>
+        <item>Bahasa Indonesia</item>
+    </string-array>
+    <string-array name="app_language_values">
+        <item>system</item>
+        <item>en</item>
+        <item>in</item>
     </string-array>
 </resources>

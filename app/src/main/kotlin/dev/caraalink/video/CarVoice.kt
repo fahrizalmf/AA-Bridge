@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.caraalink.R
 import dev.caraalink.diagnostics.DiagnosticLogger
+import dev.caraalink.settings.Lang
 
 /**
  * Voice search on the car screen, like Android Auto's mic button: a listening panel over the screen while
@@ -84,7 +85,7 @@ class CarVoice(
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Lang.speechTag(context))
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         runCatching { r.startListening(intent) }.onFailure {
@@ -105,7 +106,7 @@ class CarVoice(
     private fun best(b: Bundle?): String? = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
 
     private fun setStatus(res: Int) {
-        status?.text = context.getString(res)
+        status?.text = Lang.str(context, res)
     }
 
     /** Says what went wrong and stays open a moment, so it can be read. */
@@ -113,7 +114,7 @@ class CarVoice(
         recognizer?.let { r -> runCatching { r.destroy() } }
         recognizer = null
         pulse?.cancel()
-        status?.text = context.getString(res)
+        status?.text = Lang.str(context, res)
         status?.setTextColor(CarUi.RED)
         val shown = overlay
         host.postDelayed({ if (overlay === shown) close() }, 3_500)
@@ -139,13 +140,13 @@ class CarVoice(
             setPadding(dp(36), dp(28), dp(36), dp(24))
             background = CarUi.card(context, 32, CarUi.SHEET)
             addView(micBox, LinearLayout.LayoutParams(dp(150), dp(150)))
-            val statusView = CarUi.text(context, context.getString(R.string.car_voice_starting), 22f, CarUi.TEXT, bold = true).apply { gravity = Gravity.CENTER }
+            val statusView = CarUi.text(context, Lang.str(context, R.string.car_voice_starting), 22f, CarUi.TEXT, bold = true).apply { gravity = Gravity.CENTER }
             status = statusView
             addView(statusView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
             val heardView = CarUi.text(context, "", 26f, CarUi.ACCENT, bold = true).apply { gravity = Gravity.CENTER; maxLines = 2 }
             heard = heardView
             addView(heardView, LinearLayout.LayoutParams(dp(520), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-            addView(CarUi.button(context, context.getString(R.string.car_voice_cancel)) { close() },
+            addView(CarUi.button(context, Lang.str(context, R.string.car_voice_cancel)) { close() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
         }
         val view = FrameLayout(context).apply {

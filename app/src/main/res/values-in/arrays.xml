@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bahasa Indonesia for the choices shown in Settings; the *_values arrays stay in values/. -->
+<resources>
+    <string-array name="video_quality_entries">
+        <item>Tajam: 1080p dari Android Auto, 8 Mbit/s ke mobil</item>
+        <item>Seimbang: 720p, 6 Mbit/s</item>
+        <item>Cepat: 720p, bitrate bawaan mobil (HP lama)</item>
+    </string-array>
+    <string-array name="resolution_mode_entries">
+        <item>Ikuti head unit (otomatis)</item>
+        <item>Kustom</item>
+    </string-array>
+    <string-array name="car_orientation_entries">
+        <item>Deteksi otomatis dari mobil</item>
+        <item>Lanskap (layar lebar)</item>
+        <item>Potret (layar tinggi)</item>
+    </string-array>
+    <string-array name="frame_rate_entries">
+        <item>24 fps</item>
+        <item>30 fps</item>
+        <item>60 fps</item>
+    </string-array>
+    <string-array name="sample_rate_entries">
+        <item>44.1 kHz</item>
+        <item>48 kHz</item>
+    </string-array>
+    <string-array name="aa_fill_mode_entries">
+        <item>Fit (tampil semua, ada bar hitam)</item>
+        <item>Fill (penuh, terpotong sedikit)</item>
+    </string-array>
+    <string-array name="aa_audio_route_entries">
+        <item>Bluetooth jika tersambung, jika tidak HP</item>
+        <item>Selalu mic/speaker HP</item>
+        <item>HP memutar musik dan suara panduan sendiri (lewat Bluetooth-nya ke mobil)</item>
+    </string-array>
+    <string-array name="usb_role_entries">
+        <item>Otomatis (terkonfirmasi: aksesori)</item>
+        <item>Paksa aksesori</item>
+        <item>Paksa host</item>
+    </string-array>
+    <string-array name="car_background_entries">
+        <item>Aurora</item>
+        <item>Tengah malam</item>
+        <item>Senja</item>
+        <item>Samudra</item>
+        <item>Hutan</item>
+        <item>Grafit</item>
+        <item>Otomatis (warna yang sedang diputar)</item>
+        <item>Foto saya</item>
+    </string-array>
+    <string-array name="youtube_mode_entries">
+        <item>Situs YouTube (bisa masuk akun)</item>
+        <item>Pemutar bawaan (tanpa masuk akun)</item>
+    </string-array>
+    <string-array name="car_theme_entries">
+        <item>Otomatis: terang di siang hari, gelap di malam hari</item>
+        <item>Selalu terang</item>
+        <item>Selalu gelap</item>
+    </string-array>
+    <string-array name="app_language_entries">
+        <item>Bahasa HP</item>
+        <item>English</item>
+        <item>Bahasa Indonesia</item>
+    </string-array>
+</resources>

@@ -169,6 +169,9 @@ class UsbLinkForegroundService : Service() {
             phoneLog.log(intent.action.orEmpty().substringAfterLast('.'))
     }
 
+    // Notifications in the language chosen in Settings.
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(dev.caraalink.settings.Lang.wrap(newBase))
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()

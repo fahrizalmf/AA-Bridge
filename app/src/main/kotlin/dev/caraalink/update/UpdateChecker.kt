@@ -193,7 +193,7 @@ object UpdateChecker {
             .setSmallIcon(dev.caraalink.R.drawable.ic_stat_bridge)
             .setContentTitle(info.title)
             .setSubText(context.getString(dev.caraalink.R.string.made_by))
-            .setContentText("Tap to download and install")
+            .setContentText(dev.caraalink.settings.Lang.str(context, dev.caraalink.R.string.set_update_tap))
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()

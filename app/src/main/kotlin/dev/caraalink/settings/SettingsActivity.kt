@@ -8,8 +8,17 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 
 class SettingsActivity : AppCompatActivity() {
+    // The language chosen in Settings (Lang), not only the phone's.
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(Lang.wrap(newBase))
+
+    override fun applyOverrideConfiguration(overrideConfiguration: android.content.res.Configuration?) {
+        Lang.applyTo(this, overrideConfiguration)
+        super.applyOverrideConfiguration(overrideConfiguration)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setTitle(dev.caraalink.R.string.settings)
         if (savedInstanceState == null) {
             supportFragmentManager
                 .beginTransaction()
@@ -30,11 +39,16 @@ class SettingsActivity : AppCompatActivity() {
             "aa_auto_crop", "video_downscale_720p", "video_quality",
         )
         private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            // A new language: show this page again in it (the phone Home follows when it comes back).
+            if (key == Lang.PREF) {
+                activity?.recreate()
+                return@OnSharedPreferenceChangeListener
+            }
             if (key in videoSettingKeys) {
                 updateDpiSummary()
                 val reconnect = dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged
                 if (reconnect != null) {
-                    Toast.makeText(requireContext(), "Reconnecting Android Auto with the new setting…", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), getString(dev.caraalink.R.string.set_reconnecting_video), Toast.LENGTH_SHORT).show()
                     reconnect()
                 }
             }
@@ -73,7 +87,7 @@ class SettingsActivity : AppCompatActivity() {
                         AppSettings.setCarBackground(context, "photo")
                         findPreference<androidx.preference.ListPreference>("car_background")?.value = "photo"
                     }
-                    Toast.makeText(context, if (ok) "Photo set as the car background" else "Couldn't use that photo", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, (activity ?: context).getString(if (ok) dev.caraalink.R.string.set_photo_ok else dev.caraalink.R.string.set_photo_failed), Toast.LENGTH_SHORT).show()
                 }
             }, "car-background").start()
         }
@@ -81,12 +95,12 @@ class SettingsActivity : AppCompatActivity() {
         private fun updateCarScreenSummaries() {
             val context = context ?: return
             findPreference<Preference>("youtube_account")?.summary =
-                if (dev.caraalink.youtube.YtAccount.isSignedIn()) "Signed in. Tap to sign out" else "Not signed in. Tap to sign in (on this phone)"
+                getString(if (dev.caraalink.youtube.YtAccount.isSignedIn()) dev.caraalink.R.string.set_yt_signed_in else dev.caraalink.R.string.set_yt_signed_out)
             val full = dev.caraalink.BuildConfig.TOUCH_CONTROL
             findPreference<Preference>("now_playing_access")?.summary = when {
-                full && dev.caraalink.media.PhoneMedia.hasSessionAccess(context) -> "On: Spotify, YouTube Music and any music app"
-                full -> "Tap to allow notification access (needed to see which app plays)"
-                else -> "Spotify: turn on its Device broadcast status. Tap for YouTube Music"
+                full && dev.caraalink.media.PhoneMedia.hasSessionAccess(context) -> getString(dev.caraalink.R.string.set_np_on)
+                full -> getString(dev.caraalink.R.string.set_np_tap)
+                else -> getString(dev.caraalink.R.string.set_np_spotify)
             }
         }
 
@@ -97,18 +111,9 @@ class SettingsActivity : AppCompatActivity() {
                 return
             }
             android.app.AlertDialog.Builder(context)
-                .setTitle("Now playing from music apps")
-                .setMessage(
-                    "Spotify: open Spotify › Settings › (Playback / Device) › turn on \"Device broadcast status\". " +
-                        "The car Home then shows the song, artist and cover.\n\n" +
-                        "YouTube Music and other apps: Android only tells an app what other apps play when it has " +
-                        "notification access, and Play Protect blocks installing a downloaded app that asks for it in " +
-                        "Indonesia when it comes from a browser, chat app or file manager. Install the full build instead " +
-                        "(app-full-adb from GitHub Actions) from a computer with \"adb install -r app-debugTouch.apk\" " +
-                        "(not blocked), then come back here and allow notification access.\n\n" +
-                        "Without either, the car Home still shows \"Music on your phone\" with working buttons.",
-                )
-                .setPositiveButton("OK", null)
+                .setTitle(dev.caraalink.R.string.pref_now_playing_from_music_apps)
+                .setMessage(dev.caraalink.R.string.set_np_help_body)
+                .setPositiveButton(android.R.string.ok, null)
                 .show()
         }
 
@@ -119,13 +124,13 @@ class SettingsActivity : AppCompatActivity() {
                 return
             }
             android.app.AlertDialog.Builder(context)
-                .setTitle("YouTube account")
-                .setMessage("Sign out of YouTube on the car?")
-                .setPositiveButton("Sign out") { _, _ ->
+                .setTitle(dev.caraalink.R.string.pref_youtube_account)
+                .setMessage(dev.caraalink.R.string.set_sign_out_q)
+                .setPositiveButton(dev.caraalink.R.string.set_sign_out) { _, _ ->
                     dev.caraalink.youtube.YtAccount.signOut()
                     updateCarScreenSummaries()
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
 
@@ -176,37 +181,37 @@ class SettingsActivity : AppCompatActivity() {
             val last = dev.caraalink.link.CarButtons.lastSignal
             val lines = buildList {
                 add(
-                    if (learned.isEmpty()) "Nothing taught yet (Bluetooth next/previous work by default)"
-                    else "Taught: " + learned.entries.joinToString { "${it.value.label()} = ${dev.caraalink.link.ButtonIds.describe(it.key)}" },
+                    if (learned.isEmpty()) getString(dev.caraalink.R.string.set_keys_none)
+                    else getString(dev.caraalink.R.string.set_keys_taught, learned.entries.joinToString { "${it.value.label()} = ${dev.caraalink.link.ButtonIds.describe(it.key)}" }),
                 )
-                if (last != null) add("Last signal from the car: ${dev.caraalink.link.ButtonIds.describe(last.first)}")
-                add("Connect to the car, tap here, and press the steering-wheel button twice")
+                if (last != null) add(getString(dev.caraalink.R.string.set_keys_last, dev.caraalink.link.ButtonIds.describe(last.first)))
+                add(getString(dev.caraalink.R.string.set_keys_howto))
             }
             findPreference<Preference>("car_keys_learn")?.summary = lines.joinToString("\n")
         }
 
         private fun dev.caraalink.link.MediaAction.label() = when (this) {
-            dev.caraalink.link.MediaAction.NEXT -> "Next"
-            dev.caraalink.link.MediaAction.PREVIOUS -> "Previous"
-            dev.caraalink.link.MediaAction.PLAY_PAUSE -> "Play/Pause"
+            dev.caraalink.link.MediaAction.NEXT -> getString(dev.caraalink.R.string.set_action_next)
+            dev.caraalink.link.MediaAction.PREVIOUS -> getString(dev.caraalink.R.string.set_action_previous)
+            dev.caraalink.link.MediaAction.PLAY_PAUSE -> getString(dev.caraalink.R.string.set_action_playpause)
         }
 
         private fun showCarKeysDialog() {
             val context = requireContext()
             val actions = dev.caraalink.link.MediaAction.values()
-            val items = actions.map { "Teach ${it.label()}" } + "Forget taught buttons"
+            val items = actions.map { getString(dev.caraalink.R.string.set_keys_teach, it.label()) } + getString(dev.caraalink.R.string.set_keys_forget)
             android.app.AlertDialog.Builder(context)
-                .setTitle("Steering wheel buttons")
+                .setTitle(dev.caraalink.R.string.pref_steering_wheel_buttons)
                 .setItems(items.toTypedArray()) { _, which ->
                     if (which == actions.size) {
                         AppSettings.setLearnedButtons(context, emptyMap())
                         updateCarKeysSummary()
-                        Toast.makeText(context, "Taught buttons forgotten", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, dev.caraalink.R.string.set_keys_forgotten, Toast.LENGTH_SHORT).show()
                     } else {
                         learnKey(actions[which])
                     }
                 }
-                .setNegativeButton("Close", null)
+                .setNegativeButton(dev.caraalink.R.string.set_close, null)
                 .show()
         }
 
@@ -233,32 +238,28 @@ class SettingsActivity : AppCompatActivity() {
                 dialog?.dismiss()
                 if (isAdded) {
                     updateCarKeysSummary()
-                    android.app.AlertDialog.Builder(context).setMessage(message).setPositiveButton("OK", null).show()
+                    android.app.AlertDialog.Builder(context).setMessage(message).setPositiveButton(android.R.string.ok, null).show()
                 }
             }
             buttons.onLearned = { id, learnedAction ->
-                main.post { finish("${learnedAction.label()} is now: ${dev.caraalink.link.ButtonIds.describe(id)}.\n\nIt works for the radio, YouTube on the car, Android Auto and the phone's music.") }
+                main.post { finish(context.getString(dev.caraalink.R.string.set_keys_learned, learnedAction.label(), dev.caraalink.link.ButtonIds.describe(id))) }
             }
             buttons.onFirstPress = { id ->
-                main.post { if (!finished) dialog?.setMessage("Got it (${dev.caraalink.link.ButtonIds.describe(id)}).\nPress the same button once more.") }
+                main.post { if (!finished) dialog?.setMessage(context.getString(dev.caraalink.R.string.set_keys_first, dev.caraalink.link.ButtonIds.describe(id))) }
             }
             bt.start()
             buttons.startLearning(action)
             dialog = android.app.AlertDialog.Builder(context)
-                .setTitle("Teach ${action.label()}")
-                .setMessage("Press the ${action.label()} button on the steering wheel twice, a second apart (30 seconds).")
-                .setNegativeButton("Cancel") { _, _ -> finish("Cancelled") }
+                .setTitle(getString(dev.caraalink.R.string.set_keys_teach, action.label()))
+                .setMessage(getString(dev.caraalink.R.string.set_keys_press, action.label()))
+                .setNegativeButton(android.R.string.cancel) { _, _ -> finish(context.getString(dev.caraalink.R.string.set_cancelled)) }
                 .setCancelable(false)
                 .show()
             val watch = object : Runnable {
                 override fun run() {
                     if (finished) return
                     if (!buttons.isLearning()) {
-                        finish(
-                            "Nothing came from the car twice in 30 seconds -- not over CarbitLink, EasyConnection or Bluetooth.\n\n" +
-                                "Check that AA Bridge is connected to the car and the car's Bluetooth is connected to this phone, " +
-                                "then try again. If it still fails, tap Send logs on the Home screen and share it.",
-                        )
+                        finish(context.getString(dev.caraalink.R.string.set_keys_nothing))
                         return
                     }
                     main.postDelayed(this, 250)
@@ -270,9 +271,9 @@ class SettingsActivity : AppCompatActivity() {
         private fun showCarProfilesDialog() {
             val context = requireContext()
             val profiles = CarProfiles.listProfiles(context)
-            val items = (profiles + "+ Save current settings as...").toTypedArray()
+            val items = (profiles + getString(dev.caraalink.R.string.set_profiles_save_as)).toTypedArray()
             android.app.AlertDialog.Builder(context)
-                .setTitle("Car profiles")
+                .setTitle(dev.caraalink.R.string.pref_car_profiles)
                 .setItems(items) { _, index ->
                     if (index == profiles.size) {
                         promptSaveProfile()
@@ -280,24 +281,24 @@ class SettingsActivity : AppCompatActivity() {
                         showProfileActionsDialog(profiles[index])
                     }
                 }
-                .setNegativeButton("Close", null)
+                .setNegativeButton(dev.caraalink.R.string.set_close, null)
                 .show()
         }
 
         private fun promptSaveProfile() {
             val context = requireContext()
-            val input = android.widget.EditText(context).apply { hint = "e.g. My Car" }
+            val input = android.widget.EditText(context).apply { hint = getString(dev.caraalink.R.string.set_profiles_hint) }
             android.app.AlertDialog.Builder(context)
-                .setTitle("Save current settings as")
+                .setTitle(dev.caraalink.R.string.set_profiles_save_title)
                 .setView(input)
-                .setPositiveButton("Save") { _, _ ->
+                .setPositiveButton(dev.caraalink.R.string.set_save) { _, _ ->
                     val name = input.text.toString().trim()
                     if (name.isNotEmpty()) {
                         CarProfiles.saveProfile(context, name)
-                        Toast.makeText(context, "Saved \"$name\"", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, getString(dev.caraalink.R.string.set_profiles_saved, name), Toast.LENGTH_SHORT).show()
                     }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
 
@@ -305,16 +306,16 @@ class SettingsActivity : AppCompatActivity() {
             val context = requireContext()
             android.app.AlertDialog.Builder(context)
                 .setTitle(name)
-                .setItems(arrayOf("Load", "Delete")) { _, which ->
+                .setItems(arrayOf(getString(dev.caraalink.R.string.set_load), getString(dev.caraalink.R.string.set_delete))) { _, which ->
                     if (which == 0) {
                         CarProfiles.loadProfile(context, name)
-                        Toast.makeText(context, "Loaded \"$name\" -- reconnecting if AA is active", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, getString(dev.caraalink.R.string.set_profiles_loaded, name), Toast.LENGTH_SHORT).show()
                     } else {
                         CarProfiles.deleteProfile(context, name)
-                        Toast.makeText(context, "Deleted \"$name\"", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, getString(dev.caraalink.R.string.set_profiles_deleted, name), Toast.LENGTH_SHORT).show()
                     }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
 
@@ -331,9 +332,9 @@ class SettingsActivity : AppCompatActivity() {
             val context = requireContext()
             val config = dev.caraalink.aa.AaServiceDiscovery.configFromSettings(context)
             findPreference<androidx.preference.SwitchPreferenceCompat>("video_dpi_auto")?.summary =
-                "Scale density to the chosen resolution (currently sending density=${config.density})"
+                getString(dev.caraalink.R.string.set_dpi_auto, config.density.toString())
             findPreference<Preference>("video_dpi_manual")?.summary =
-                "Only used when auto-detect is off (currently sending density=${config.density})"
+                getString(dev.caraalink.R.string.set_dpi_manual, config.density.toString())
         }
     }
 }

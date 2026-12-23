@@ -58,7 +58,14 @@ class MainActivity : ComponentActivity() {
         runCatching { dev.caraalink.ui.startHotspot(this) }.onFailure { Log.w(TAG, "auto-connect failed", it) }
     }
 
+    // The language chosen in Settings (Lang), not only the phone's.
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(dev.caraalink.settings.Lang.wrap(newBase))
+
+    /** The language this screen was built in; a different one chosen in Settings rebuilds it. */
+    private var builtInLanguage: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        builtInLanguage = dev.caraalink.settings.Lang.choice(this)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             // White UI: dark status/navigation icons on a transparent bar.
@@ -67,7 +74,7 @@ class MainActivity : ComponentActivity() {
         )
         Log.i(TAG, "onCreate: launch intent action=${intent?.action} extras=${intent?.extras}")
         dev.caraalink.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
-            Toast.makeText(this, "Restarted after a crash: $summary", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.set_crash_restarted, summary), Toast.LENGTH_LONG).show()
         }
         // No automatic update check in this fork: the updates it finds are the original app's releases,
         // which can't install over this build (different signature) and would drop this fork's features.
@@ -206,6 +213,10 @@ class MainActivity : ComponentActivity() {
     // the attach intent here instead of onCreate.
     override fun onResume() {
         super.onResume()
+        if (builtInLanguage != null && builtInLanguage != dev.caraalink.settings.Lang.choice(this)) {
+            recreate()
+            return
+        }
         val helped = AppSettings.supportHelped(this)
         val supported = AppSettings.supported(this)
         // This fork never asks on its own; support stays one tap away in Settings.

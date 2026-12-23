@@ -37,6 +37,7 @@ import dev.caraalink.youtube.YouTube
 import dev.caraalink.youtube.YtMedia
 import dev.caraalink.youtube.YtVideo
 import java.util.concurrent.Executors
+import dev.caraalink.settings.Lang
 
 /**
  * YouTube as its own app on the car screen, run by AA Bridge itself: no YouTube app, no web page and no
@@ -95,9 +96,12 @@ class CarYouTubePresentation(
         val backdrop = View(context).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TR_BL, intArrayOf(Color.parseColor("#59C62828"), Color.parseColor("#000B0D10"), CarUi.BACKGROUND))
         }
-        val rail = CarUi.rail(context, CarUi.Rail.YOUTUBE, onHome = onHome, onAa = onOpenAa, onYouTube = { closePlayer(); loadTrending() }, onRadio = onOpenRadio,
-            onVoice = { startVoice() })
-        root = FrameLayout(context).apply { addView(CarUi.withRail(context, rail, browse(), backdrop)) }
+        // No dock on YouTube: the list has the screen to itself, with the car Home button in its header.
+        root = FrameLayout(context).apply {
+            setBackgroundColor(CarUi.BACKGROUND)
+            addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(browse(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         setContentView(root)
         if (initialQuery.isNullOrBlank()) loadTrending() else search(initialQuery.trim())
     }
@@ -134,6 +138,8 @@ class CarYouTubePresentation(
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            addView(CarUi.iconButton(context, R.drawable.car_ic_home, 48, CarUi.circle(CarUi.ACCENT_SOFT), CarUi.ACCENT, 24) { onHome() },
+                LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) })
             addView(FrameLayout(context).apply {
                 background = CarUi.circle(CarUi.APP_VIDEO)
                 addView(ImageView(context).apply {
@@ -143,11 +149,11 @@ class CarYouTubePresentation(
             }, LinearLayout.LayoutParams(dp(40), dp(40)))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(CarUi.text(context, context.getString(R.string.car_tile_youtube), 20f, CarUi.TEXT, bold = true))
+                addView(CarUi.text(context, Lang.str(context, R.string.car_tile_youtube), 20f, CarUi.TEXT, bold = true))
                 section = CarUi.text(context, "", 13f, CarUi.MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
                 addView(section)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) })
-            addView(CarUi.button(context, context.getString(R.string.car_yt_trending), icon = R.drawable.car_ic_home) { loadTrending() })
+            addView(CarUi.button(context, Lang.str(context, R.string.car_yt_trending), icon = R.drawable.car_ic_video) { loadTrending() })
             addView(CarUi.iconButton(context, R.drawable.car_ic_search, 48, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, 24) { openKeyboard() },
                 LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
             addView(CarUi.iconButton(context, R.drawable.car_ic_mic, 48, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, 24) { startVoice() },
@@ -156,7 +162,7 @@ class CarYouTubePresentation(
         addView(header)
         status = CarUi.text(context, "", 16f, CarUi.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(24), 0, dp(8)) }
         addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        retry = CarUi.button(context, context.getString(R.string.car_yt_try_again), primary = true) { lastLoad() }.apply { visibility = View.GONE }
+        retry = CarUi.button(context, Lang.str(context, R.string.car_yt_try_again), primary = true) { lastLoad() }.apply { visibility = View.GONE }
         addView(retry, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(16)) }
         addView(ScrollView(context).apply {
@@ -167,19 +173,19 @@ class CarYouTubePresentation(
 
     private fun loadTrending() {
         lastLoad = { loadTrending() }
-        load(context.getString(R.string.car_yt_trending_title)) { YouTube.trending() }
+        load(Lang.str(context, R.string.car_yt_trending_title)) { YouTube.trending() }
     }
 
     private fun search(query: String) {
         lastLoad = { search(query) }
-        load(context.getString(R.string.car_yt_results_for, query)) { YouTube.search(query) }
+        load(Lang.str(context, R.string.car_yt_results_for, query)) { YouTube.search(query) }
     }
 
     private fun load(title: String, fetch: () -> List<YtVideo>) {
         val token = ++loadToken
         section.text = title
         grid.removeAllViews()
-        showStatus(context.getString(R.string.car_yt_loading), retry = false)
+        showStatus(Lang.str(context, R.string.car_yt_loading), retry = false)
         runCatching {
             work.execute {
                 val result = runCatching(fetch)
@@ -187,11 +193,11 @@ class CarYouTubePresentation(
                     if (token != loadToken || !isShowing) return@post
                     result.onSuccess { list ->
                         videos = list
-                        if (list.isEmpty()) showStatus(context.getString(R.string.car_yt_nothing), retry = true) else showStatus(null, false)
+                        if (list.isEmpty()) showStatus(Lang.str(context, R.string.car_yt_nothing), retry = true) else showStatus(null, false)
                         fillGrid(list)
                     }.onFailure { e ->
                         logger.log("youtube: loading '$title' failed: $e")
-                        showStatus(context.getString(R.string.car_yt_load_failed), retry = true)
+                        showStatus(Lang.str(context, R.string.car_yt_load_failed), retry = true)
                     }
                 }
             }
@@ -432,7 +438,7 @@ class CarYouTubePresentation(
             isIndeterminate = true
             indeterminateTintList = ColorStateList.valueOf(CarUi.ACCENT)
         }
-        playError = CarUi.text(context, context.getString(R.string.car_yt_play_failed), 16f, CarUi.TEXT, bold = true).apply {
+        playError = CarUi.text(context, Lang.str(context, R.string.car_yt_play_failed), 16f, CarUi.TEXT, bold = true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(20), dp(14), dp(20), dp(14))
             background = CarUi.rounded(Color.parseColor("#CC1A1D21"), dp(16))

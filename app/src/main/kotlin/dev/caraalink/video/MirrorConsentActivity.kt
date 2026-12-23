@@ -26,6 +26,9 @@ class MirrorConsentActivity : ComponentActivity() {
         finish()
     }
 
+    // The language chosen in Settings (Lang), not only the phone's.
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(dev.caraalink.settings.Lang.wrap(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return // the consent dialog is already up

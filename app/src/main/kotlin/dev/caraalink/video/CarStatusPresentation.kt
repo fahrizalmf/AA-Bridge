@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import dev.caraalink.R
+import dev.caraalink.settings.Lang
 
 enum class CarScreen { WAITING, STARTING, NOT_RESPONDING, CLOSED, SUPPORT }
 
@@ -40,8 +41,8 @@ class CarStatusPresentation(
     private fun radioLine(): String {
         val p = dev.caraalink.radio.RadioPlayer
         val playing = p.state == dev.caraalink.radio.RadioPlayer.State.PLAYING || p.state == dev.caraalink.radio.RadioPlayer.State.BUFFERING
-        return if (playing && p.station != null) context.getString(R.string.car_radio_playing, p.station!!.name)
-        else context.getString(R.string.car_tile_radio_sub)
+        return if (playing && p.station != null) Lang.str(context, R.string.car_radio_playing, p.station!!.name)
+        else Lang.str(context, R.string.car_tile_radio_sub)
     }
 
     override fun onStart() {
@@ -62,12 +63,12 @@ class CarStatusPresentation(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         val tiles = ArrayList<View>()
-        if (withAa) tiles += CarUi.tile(context, R.drawable.car_ic_car, context.getString(R.string.car_tile_aa), context.getString(R.string.car_tile_aa_sub), CarUi.APP_AA) { onOpenAa() }
+        if (withAa) tiles += CarUi.tile(context, R.drawable.car_ic_car, Lang.str(context, R.string.car_tile_aa), Lang.str(context, R.string.car_tile_aa_sub), CarUi.APP_AA) { onOpenAa() }
         onOpenYouTube?.let { open ->
-            tiles += CarUi.tile(context, R.drawable.car_ic_video, context.getString(R.string.car_tile_youtube), context.getString(R.string.car_tile_youtube_sub), CarUi.APP_VIDEO) { open() }
+            tiles += CarUi.tile(context, R.drawable.car_ic_video, Lang.str(context, R.string.car_tile_youtube), Lang.str(context, R.string.car_tile_youtube_sub), CarUi.APP_VIDEO) { open() }
         }
         onOpenRadio?.let { open ->
-            val tile = CarUi.tile(context, R.drawable.car_ic_radio, context.getString(R.string.car_tile_radio), radioLine(), CarUi.APP_RADIO) { open() }
+            val tile = CarUi.tile(context, R.drawable.car_ic_radio, Lang.str(context, R.string.car_tile_radio), radioLine(), CarUi.APP_RADIO) { open() }
             // The subtitle is the tile's third child: keep it in step with what the radio is playing.
             radioSubtitle = ((tile as LinearLayout).getChildAt(2) as? TextView)
             tiles += tile
@@ -143,7 +144,7 @@ class CarStatusPresentation(
         addView(chip("⋮", TEXT, SURFACE))
         for (item in items) {
             addView(arrow())
-            addView(chip(context.getString(item), ACCENT, HIGHLIGHT))
+            addView(chip(Lang.str(context, item), ACCENT, HIGHLIGHT))
         }
     }
 

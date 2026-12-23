@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.caraalink.R
+import dev.caraalink.settings.Lang
 
 /**
  * A small QWERTY keyboard drawn on the car screen itself. Android would open its keyboard on the phone
@@ -52,7 +53,7 @@ class CarKeyboard(
                     imageTintList = android.content.res.ColorStateList.valueOf(CarUi.MUTED)
                 }, LinearLayout.LayoutParams(dp(24), dp(24)))
                 field = CarUi.text(context, "", 22f, CarUi.TEXT, bold = true).apply {
-                    hint = context.getString(R.string.car_search_hint)
+                    hint = Lang.str(context, R.string.car_search_hint)
                     setHintTextColor(CarUi.MUTED)
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     maxLines = 1
@@ -63,7 +64,7 @@ class CarKeyboard(
             addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(CarUi.iconButton(context, R.drawable.car_ic_back, 52, CarUi.circle(CarUi.GLASS_STRONG), CarUi.TEXT, 26) { onClose() },
                 LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(10) })
-            addView(CarUi.button(context, context.getString(R.string.car_search), primary = true, icon = R.drawable.car_ic_search) { onSearch(typed.toString()) },
+            addView(CarUi.button(context, Lang.str(context, R.string.car_search), primary = true, icon = R.drawable.car_ic_search) { onSearch(typed.toString()) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
         }
         addView(top)
@@ -71,8 +72,8 @@ class CarKeyboard(
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(key("Del", 1.5f) { if (typed.isNotEmpty()) typed.setLength(typed.length - 1); refresh() })
-            addView(key(context.getString(R.string.car_space), 6f) { typed.append(' '); refresh() })
-            addView(key(context.getString(R.string.car_clear), 1.5f) { typed.setLength(0); refresh() })
+            addView(key(Lang.str(context, R.string.car_space), 6f) { typed.append(' '); refresh() })
+            addView(key(Lang.str(context, R.string.car_clear), 1.5f) { typed.setLength(0); refresh() })
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)).apply { topMargin = dp(8) })
     }
 

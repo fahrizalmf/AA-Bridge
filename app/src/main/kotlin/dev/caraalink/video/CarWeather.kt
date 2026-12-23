@@ -17,7 +17,8 @@ import java.util.Locale
  * account or key), for the phone's last known location; Jakarta when there is none. Kept for 30 minutes.
  */
 object CarWeather {
-    data class Day(val label: String, val code: Int, val max: Int)
+    /** [dayOfWeek]: 1 Monday .. 7 Sunday (java.time); its short name comes from [dayName]. */
+    data class Day(val dayOfWeek: Int, val code: Int, val max: Int)
     data class Report(val temp: Int, val code: Int, val isDay: Boolean, val city: String?, val days: List<Day>, val at: Long)
 
     private const val FRESH_MS = 30 * 60_000L
@@ -63,11 +64,11 @@ object CarWeather {
 
     @Suppress("DEPRECATION")
     private fun cityName(context: Context, lat: Double, lon: Double): String? = runCatching {
-        val a = android.location.Geocoder(context, Locale.forLanguageTag("id-ID")).getFromLocation(lat, lon, 1)?.firstOrNull()
+        val a = android.location.Geocoder(context, dev.caraalink.settings.Lang.effective(context)).getFromLocation(lat, lon, 1)?.firstOrNull()
         a?.locality ?: a?.subAdminArea ?: a?.adminArea
     }.getOrNull()
 
-    /** Open-Meteo's answer: now, and the days after today (up to four), labelled in Indonesian. */
+    /** Open-Meteo's answer: now, and the days after today (up to four). */
     internal fun parse(json: String, city: String?, now: Long): Report {
         val o = JSONObject(json)
         val current = o.getJSONObject("current")
@@ -76,7 +77,7 @@ object CarWeather {
         val codes = daily.getJSONArray("weather_code")
         val maxes = daily.getJSONArray("temperature_2m_max")
         val days = (1 until dates.length()).take(4).map { i ->
-            Day(dayLabel(LocalDate.parse(dates.getString(i))), codes.optInt(i), Math.round(maxes.optDouble(i)).toInt())
+            Day(LocalDate.parse(dates.getString(i)).dayOfWeek.value, codes.optInt(i), Math.round(maxes.optDouble(i)).toInt())
         }
         return Report(
             temp = Math.round(current.optDouble("temperature_2m")).toInt(),
@@ -88,21 +89,22 @@ object CarWeather {
         )
     }
 
-    internal fun dayLabel(date: LocalDate): String = when (date.dayOfWeek.value) {
-        1 -> "Sen"; 2 -> "Sel"; 3 -> "Rab"; 4 -> "Kam"; 5 -> "Jum"; 6 -> "Sab"; else -> "Min"
-    }
+    /** Short day name ("Mon" / "Sen") in the app's language. */
+    fun dayName(context: Context, dayOfWeek: Int): String =
+        java.time.DayOfWeek.of(dayOfWeek.coerceIn(1, 7)).getDisplayName(java.time.format.TextStyle.SHORT, dev.caraalink.settings.Lang.effective(context))
+            .removeSuffix(".").take(3)
 
-    /** WMO weather codes, as Open-Meteo gives them, to a short Indonesian word. */
-    fun label(code: Int): String = when (code) {
-        0 -> "Cerah"
-        1, 2 -> "Cerah berawan"
-        3 -> "Berawan"
-        45, 48 -> "Berkabut"
-        in 51..57 -> "Gerimis"
-        in 61..67, in 80..82 -> "Hujan"
-        in 71..77, 85, 86 -> "Salju"
-        in 95..99 -> "Badai petir"
-        else -> "—"
+    /** WMO weather codes, as Open-Meteo gives them, to a short word (a string resource). */
+    fun labelRes(code: Int): Int = when (code) {
+        0 -> R.string.car_wx_clear
+        1, 2 -> R.string.car_wx_partly
+        3 -> R.string.car_wx_cloudy
+        45, 48 -> R.string.car_wx_fog
+        in 51..57 -> R.string.car_wx_drizzle
+        in 61..67, in 80..82 -> R.string.car_wx_rain
+        in 71..77, 85, 86 -> R.string.car_wx_snow
+        in 95..99 -> R.string.car_wx_storm
+        else -> R.string.car_wx_unknown
     }
 
     fun icon(code: Int, day: Boolean = true): Int = when (code) {

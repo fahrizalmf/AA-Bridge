@@ -62,6 +62,10 @@ class CarDisplay(
     }
     private val themePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "car_theme") main.post { refreshTheme() }
+        // A new language: build the car screen again in it (YouTube keeps playing; it follows next time).
+        if (key == dev.caraalink.settings.Lang.PREF) main.post {
+            if (carDisplay != null && mode != Mode.YOUTUBE && mode != Mode.AA && mirror == null) showCurrent()
+        }
     }
     private var themeWatching = false
 

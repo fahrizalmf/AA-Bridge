@@ -23,6 +23,7 @@ import androidx.webkit.WebViewFeature
 import dev.caraalink.R
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.youtube.YtAccount
+import dev.caraalink.settings.Lang
 
 /**
  * YouTube's own mobile website on the car screen (the default YouTube mode), dark at night and light by day, signed in to
@@ -110,7 +111,7 @@ class CarYouTubeWebPresentation(
                 setImageResource(R.drawable.car_ic_search)
                 imageTintList = android.content.res.ColorStateList.valueOf(CarUi.MUTED)
             }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            addView(CarUi.text(context, context.getString(R.string.car_yt_search_hint), 18f, CarUi.MUTED).apply { maxLines = 1 },
+            addView(CarUi.text(context, Lang.str(context, R.string.car_yt_search_hint), 18f, CarUi.MUTED).apply { maxLines = 1 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) })
             addView(CarUi.iconButton(context, R.drawable.car_ic_mic, 44, CarUi.circle(CarUi.ACCENT), CarUi.ON_ACCENT, 22) { startVoice() })
         }
@@ -128,9 +129,13 @@ class CarYouTubeWebPresentation(
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(CarUi.PAGE)
             setPadding(dp(14), dp(10), dp(16), dp(8))
-            addView(CarUi.iconButton(context, R.drawable.car_ic_back, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { back() })
+            // No dock on YouTube (full height for the video): the car Home is the first button here.
+            addView(CarUi.iconButton(context, R.drawable.car_ic_home, 48, CarUi.circle(CarUi.ACCENT_SOFT), CarUi.ACCENT, 24) { onHome() })
+            addView(CarUi.iconButton(context, R.drawable.car_ic_back, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { if (!back()) onHome() },
+                LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
             addView(pill, LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(12); rightMargin = dp(12) })
-            addView(CarUi.iconButton(context, R.drawable.car_ic_home, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { web?.loadUrl(HOME_URL) })
+            // YouTube's own start page.
+            addView(CarUi.iconButton(context, R.drawable.car_ic_video, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { web?.loadUrl(HOME_URL) })
             addView(account, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
         }
         // Thin loading line under the bar, like Android Auto's.
@@ -146,9 +151,10 @@ class CarYouTubeWebPresentation(
             addView(progressTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
             addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        val rail = CarUi.rail(context, CarUi.Rail.YOUTUBE, onHome = onHome, onAa = onOpenAa, onYouTube = { web?.loadUrl(HOME_URL) }, onRadio = onOpenRadio,
-            onVoice = { startVoice() })
-        root = FrameLayout(context).apply { addView(CarUi.withRail(context, rail, page)) }
+        root = FrameLayout(context).apply {
+            setBackgroundColor(CarUi.PAGE)
+            addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         setContentView(root)
         logger.log("youtube web: opening $HOME_URL (signed in=$signedIn)")
         if (initialQuery.isNullOrBlank()) webView.loadUrl(HOME_URL) else search(initialQuery)
@@ -213,7 +219,7 @@ class CarYouTubeWebPresentation(
 
     /** A short line over the page, gone by itself. */
     private fun toast(res: Int) {
-        val t = CarUi.text(context, context.getString(res), 16f, CarUi.TEXT, bold = true).apply {
+        val t = CarUi.text(context, Lang.str(context, res), 16f, CarUi.TEXT, bold = true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(10))
             background = CarUi.rounded(CarUi.SHEET, dp(22), CarUi.GLASS_EDGE, dp(1))
         }

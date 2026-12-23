@@ -1,9 +1,9 @@
 package dev.caraalink.video
 
+import dev.caraalink.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
-import java.time.LocalDate
 
 class CarWeatherTest {
     private val sample = """
@@ -17,7 +17,8 @@ class CarWeatherTest {
         val r = CarWeather.parse(sample, "Jakarta", 0L)
         assertEquals(26, r.temp)
         assertEquals(2, r.code)
-        assertEquals(listOf("Kam", "Jum", "Sab", "Min"), r.days.map { it.label })
+        // 24 Dec 2026 is a Thursday (4) .. 27 Dec a Sunday (7).
+        assertEquals(listOf(4, 5, 6, 7), r.days.map { it.dayOfWeek })
         assertEquals(listOf(31, 31, 30, 32), r.days.map { it.max })
         assertEquals(61, r.days[0].code)
     }
@@ -28,10 +29,9 @@ class CarWeatherTest {
     }
 
     @Test
-    fun wordsAreIndonesian() {
-        assertEquals("Cerah berawan", CarWeather.label(2))
-        assertEquals("Hujan", CarWeather.label(63))
-        assertEquals("Badai petir", CarWeather.label(95))
-        assertEquals("Rab", CarWeather.dayLabel(LocalDate.of(2026, 12, 23)))
+    fun weatherCodesToWords() {
+        assertEquals(R.string.car_wx_partly, CarWeather.labelRes(2))
+        assertEquals(R.string.car_wx_rain, CarWeather.labelRes(63))
+        assertEquals(R.string.car_wx_storm, CarWeather.labelRes(95))
     }
 }

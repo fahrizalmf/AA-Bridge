@@ -24,7 +24,9 @@ object AppSettings {
     private fun prefs(context: Context) =
         PreferenceManager.getDefaultSharedPreferences(context)
 
-    fun setupComplete(context: Context): Boolean = prefs(context).getBoolean("setup_complete", false)
+    // No setup wizard on first launch any more: the app opens on its Home, which asks for what's missing
+    // with tiles. Help › Run setup again still shows the old guide.
+    fun setupComplete(context: Context): Boolean = prefs(context).getBoolean("setup_complete", true)
     fun setSetupComplete(context: Context, value: Boolean) = prefs(context).edit().putBoolean("setup_complete", value).apply()
     fun devModeConfirmed(context: Context): Boolean = prefs(context).getBoolean("dev_mode_confirmed", false)
     fun setDevModeConfirmed(context: Context, value: Boolean) = prefs(context).edit().putBoolean("dev_mode_confirmed", value).apply()
@@ -216,6 +218,12 @@ object AppSettings {
     }
 
     fun clearCarBluetooth(context: Context) = prefs(context).edit().remove("car_bt_devices").apply()
+
+    /**
+     * The phone's hotspot follows the car (when the app may switch it): on when connecting or when the car's
+     * Bluetooth connects, restarted when the head unit sits on it without answering, off when the car goes off.
+     */
+    fun hotspotFollowsCar(context: Context): Boolean = prefs(context).getBoolean("hotspot_follows_car", true)
 
     /** When the head unit goes away (switched off, connection lost), stop the radio, YouTube and music too. */
     fun stopWithCar(context: Context): Boolean = prefs(context).getBoolean("stop_with_car", true)

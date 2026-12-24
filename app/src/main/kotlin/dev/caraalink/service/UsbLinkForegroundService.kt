@@ -35,6 +35,7 @@ import dev.caraalink.link.QdTransport
 import dev.caraalink.link.SocketTransport
 import dev.caraalink.wireless.CarHello
 import dev.caraalink.wireless.CarMatch
+import dev.caraalink.wireless.HotspotControl
 import dev.caraalink.wireless.HotspotFinder
 import dev.caraalink.wireless.NearbyDevice
 import dev.caraalink.wireless.RememberedCar
@@ -129,6 +130,7 @@ class UsbLinkForegroundService : Service() {
         // A search the car's Bluetooth started, still only looking: the car is off again, so stop looking.
         if (searchFromCarBt && isHotspot && !wirelessStreamed && ConnectionStateHolder.snapshot.wireless == WirelessPhase.SEARCHING) {
             wirelessLog.log("car Bluetooth gone before the head unit connected -- stopping the search")
+            hotspotOffWithCar()
             endWireless(WirelessPhase.IDLE)
             return
         }
@@ -136,6 +138,9 @@ class UsbLinkForegroundService : Service() {
         carOffAt = android.os.SystemClock.elapsedRealtime()
         phoneLog.log("car Bluetooth gone -- stopping what plays")
         dev.caraalink.link.CarMedia.stopAll(this, phoneLog, "car Bluetooth off")
+        // The hotspot follows the car: switching it off cuts the head unit off at once, and the session then
+        // ends by itself (disconnecting everything) instead of waiting for the Wi-Fi link to time out.
+        if (isHotspot) hotspotOffWithCar()
         val s = session
         if (s != null) {
             s.closeAppsForCarGone()
@@ -497,6 +502,16 @@ class UsbLinkForegroundService : Service() {
             it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
                 phase = ConnectionPhase.DISCONNECTED, target = target)
         }
+        // Hotspot off and the app may switch it: turn it on now (the head unit joins it by itself).
+        hotspotKicks = 0
+        hotspotUpSince = 0L
+        deviceSeenSince = 0L
+        if (mode == AppSettings.LanMode.HOTSPOT && AppSettings.hotspotFollowsCar(this) && HotspotControl.canControl(this) &&
+            !HotspotFinder.hasLocalNetwork(false)
+        ) {
+            wirelessLog.log("hotspot is off -- turning it on")
+            HotspotControl.start(this) { ok, detail -> wirelessLog.log("hotspot on: ${if (ok) "ok" else "failed"} ($detail)") }
+        }
         // A head unit that connects by itself as soon as it joins the hotspot is let in straight away.
         SocketTransport.lanOpen = true
         SocketTransport.onLanCar = { remote, local -> handler.post { onLanCarConnected(remote, local) } }
@@ -740,6 +755,7 @@ class UsbLinkForegroundService : Service() {
         if (isHotspot && wirelessStreamed && btOff && AppSettings.stopWithCar(this)) {
             wirelessLog.log("car switched off -- disconnecting everything")
             dev.caraalink.aa.AaSessionProbe.active?.stop()
+            hotspotOffWithCar()
             endWireless(WirelessPhase.IDLE)
             return
         }
@@ -761,6 +777,10 @@ class UsbLinkForegroundService : Service() {
      * hotspot (or Wi-Fi) is there, up to a few hours; [lanWatch] ends it once that network is gone.
      */
     private fun armLanReconnect(short: Boolean = false) {
+        // A new look for the head unit: the hotspot may be restarted again if it sits there without answering.
+        hotspotKicks = 0
+        hotspotUpSince = 0L
+        deviceSeenSince = 0L
         // The head unit vanished (switched off?): look for it a while, not for hours.
         val window = if (short) CAR_GONE_RECONNECT_MS
             else if (AppSettings.autoReconnect(this)) LAN_RECONNECT_MAX_MS else RECONNECT_WINDOW_MS
@@ -782,6 +802,7 @@ class UsbLinkForegroundService : Service() {
             if (stopping || !isHotspot || wirelessTarget == null) return
             val up = HotspotFinder.hasLocalNetwork(lanMode == AppSettings.LanMode.SAME_WIFI)
             if (up) lanSeen = true
+            maybeKickHotspot(up)
             if (carHost == null) {
                 if (!up) lanDevice = null
                 val step = when {
@@ -793,6 +814,55 @@ class UsbLinkForegroundService : Service() {
             }
             handler.postDelayed(this, 2_000)
         }
+    }
+
+    /** Hotspot up since (0: not up), and since when a device has sat on it without answering. */
+    private var hotspotUpSince = 0L
+    private var deviceSeenSince = 0L
+    private var hotspotKicks = 0
+    private var kickPending = false
+
+    /**
+     * The head unit is on the hotspot but its phone-link app isn't answering (it only starts looking when its
+     * Wi-Fi connects), or nothing has turned up for a long while: restart the hotspot, so the head unit's
+     * Wi-Fi connects again -- what switching the head unit's Wi-Fi off and on did by hand. Twice at most per
+     * search, and never while a session is running.
+     */
+    private fun maybeKickHotspot(up: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!up) {
+            hotspotUpSince = 0L
+            deviceSeenSince = 0L
+            return
+        }
+        if (hotspotUpSince == 0L) hotspotUpSince = now
+        if (lanDevice != null && deviceSeenSince == 0L) deviceSeenSince = now
+        if (lanDevice == null) deviceSeenSince = 0L
+        if (kickPending || hotspotKicks >= MAX_HOTSPOT_KICKS || lanMode != AppSettings.LanMode.HOTSPOT) return
+        if (!AppSettings.hotspotFollowsCar(this) || !HotspotControl.canControl(this)) return
+        val phase = ConnectionStateHolder.snapshot.wireless
+        if (phase != WirelessPhase.SEARCHING && phase != WirelessPhase.RECONNECTING) return
+        if (ConnectionStateHolder.snapshot.phase == ConnectionPhase.STREAMING) return
+        val silentDevice = deviceSeenSince != 0L && now - deviceSeenSince > KICK_SILENT_DEVICE_MS
+        val nothing = now - hotspotUpSince > KICK_NOTHING_MS
+        if (!silentDevice && !nothing) return
+        hotspotKicks++
+        kickPending = true
+        wirelessLog.log("head unit ${if (silentDevice) "on the hotspot but not answering" else "not on the hotspot"} -- restarting the hotspot ($hotspotKicks/$MAX_HOTSPOT_KICKS)")
+        lanDevice = null
+        HotspotControl.restart(this) { ok, detail ->
+            kickPending = false
+            hotspotUpSince = 0L
+            deviceSeenSince = 0L
+            wirelessLog.log("hotspot restart: ${if (ok) "ok" else "failed"} ($detail)")
+            if (!ok) hotspotKicks = MAX_HOTSPOT_KICKS
+        }
+    }
+
+    /** The car went off: the hotspot goes off too (when it follows the car), so the next drive starts fresh. */
+    private fun hotspotOffWithCar() {
+        if (lanMode != AppSettings.LanMode.HOTSPOT || !AppSettings.hotspotFollowsCar(this) || !HotspotControl.canControl(this)) return
+        wirelessLog.log("car off -- turning the hotspot off: ${HotspotControl.stop(this)}")
     }
 
     /**
@@ -1060,6 +1130,11 @@ class UsbLinkForegroundService : Service() {
         /** Head unit gone without a Bluetooth sign: look for it this long (a stop to refuel), then give up. */
         private const val CAR_GONE_RECONNECT_MS = 10 * 60_000L
         private const val CAR_OFF_GRACE_MS = 90_000L
+        private const val MAX_HOTSPOT_KICKS = 2
+        /** A device on the hotspot this long without answering as a head unit: restart the hotspot. */
+        private const val KICK_SILENT_DEVICE_MS = 6_000L
+        /** Nobody on the hotspot this long (a head unit joins within ~20 s): restart it once. */
+        private const val KICK_NOTHING_MS = 30_000L
         const val EXTRA_FROM_CAR_BT = "from_car_bt"
         const val EXTRA_LAN_MODE = "lan_mode"
         const val LAN_HOTSPOT = "hotspot"

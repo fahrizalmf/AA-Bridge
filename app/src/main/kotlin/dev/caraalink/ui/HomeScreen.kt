@@ -182,6 +182,8 @@ fun reconnect(context: Context) {
  */
 fun connectViaHotspot(context: Context) {
     startHotspot(context, AppSettings.LanMode.HOTSPOT)
+    // With "Modify system settings" the service turns the hotspot on itself: nothing to open.
+    if (dev.caraalink.wireless.HotspotControl.canControl(context) && AppSettings.hotspotFollowsCar(context)) return
     if (!dev.caraalink.wireless.HotspotFinder.hasLocalNetwork(false)) {
         Toast.makeText(context, R.string.home_hotspot_turn_on_toast, Toast.LENGTH_LONG).show()
         openHotspotSettings(context)
@@ -470,6 +472,21 @@ private fun LanTile(icon: Int, title: Int, hint: Int, onClick: () -> Unit) {
     }
 }
 
+private val BASIC_PERMISSIONS = buildList {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) add(android.Manifest.permission.POST_NOTIFICATIONS)
+    add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+    add(android.Manifest.permission.RECORD_AUDIO)
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) add(android.Manifest.permission.BLUETOOTH_CONNECT)
+}.toTypedArray()
+
+/** Notifications (connection status) and location (night mode, weather) allowed. */
+private fun basicsGranted(context: Context): Boolean {
+    fun has(p: String) = context.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    return androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+        (has(android.Manifest.permission.ACCESS_COARSE_LOCATION) || has(android.Manifest.permission.ACCESS_FINE_LOCATION))
+}
+
 /**
  * What voice search and "now playing" need and don't have yet: the microphone (asked here, on the
  * phone, since the car can't show Android's prompt) and, in the full build, notification access.
@@ -481,9 +498,14 @@ private fun PermissionTiles() {
     var micOk by remember { mutableStateOf(true) }
     var nowPlayingOk by remember { mutableStateOf(true) }
     var bluetoothOk by remember { mutableStateOf(true) }
+    var hotspotCtlOk by remember { mutableStateOf(true) }
+    var basicsOk by remember { mutableStateOf(true) }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            basicsOk = basicsGranted(context)
             bluetoothOk = dev.caraalink.wireless.CarBluetooth.hasPermission(context) || !AppSettings.startWithCarBluetooth(context)
+            hotspotCtlOk = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
+                dev.caraalink.wireless.HotspotControl.canControl(context) || !AppSettings.hotspotFollowsCar(context)
             micOk = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             nowPlayingOk = !dev.caraalink.BuildConfig.TOUCH_CONTROL || dev.caraalink.media.PhoneMedia.hasSessionAccess(context)
         }
@@ -494,6 +516,25 @@ private fun PermissionTiles() {
     val askBluetooth = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { granted -> bluetoothOk = granted }
+    // What the old setup wizard asked for, in one tap: notifications, location, microphone, Bluetooth.
+    val askBasics = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        basicsOk = basicsGranted(context)
+        micOk = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        bluetoothOk = dev.caraalink.wireless.CarBluetooth.hasPermission(context) || !AppSettings.startWithCarBluetooth(context)
+    }
+    if (!basicsOk) {
+        Spacer(Modifier.height(8.dp))
+        LanTile(R.drawable.ic_stat_bridge, R.string.home_basics_title, R.string.home_basics_hint) { askBasics.launch(BASIC_PERMISSIONS) }
+    }
+    // The app turns the hotspot on and restarts it when the head unit is stuck (Android 11+, one permission).
+    if (!hotspotCtlOk) {
+        Spacer(Modifier.height(8.dp))
+        LanTile(R.drawable.car_ic_radio, R.string.home_hotspot_ctl_title, R.string.home_hotspot_ctl_hint) {
+            dev.caraalink.wireless.HotspotControl.requestPermission(context)
+        }
+    }
     // Getting in the car connects by itself: the car's Bluetooth is the signal (Android 12+ asks for it).
     if (!bluetoothOk && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
         Spacer(Modifier.height(8.dp))
@@ -532,7 +573,14 @@ private fun LanChecklist(connection: ConnectionSnapshot) {
         ChecklistRow(
             1, done = networkUp, active = !networkUp,
             title = stringResource(if (sameWifi) R.string.lan_step_wifi else R.string.lan_step_hotspot),
-            hint = if (networkUp) null else stringResource(if (sameWifi) R.string.lan_step_wifi_hint else R.string.lan_step_hotspot_hint),
+            hint = if (networkUp) null else stringResource(
+                when {
+                    sameWifi -> R.string.lan_step_wifi_hint
+                    // The app switches the hotspot on itself when it may (HotspotControl).
+                    dev.caraalink.wireless.HotspotControl.canControl(context) && AppSettings.hotspotFollowsCar(context) -> R.string.lan_step_hotspot_auto
+                    else -> R.string.lan_step_hotspot_hint
+                },
+            ),
             action = if (!networkUp && !sameWifi) stringResource(R.string.lan_open_hotspot) else null,
             onAction = { openHotspotSettings(context) },
         )

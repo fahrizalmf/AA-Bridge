@@ -6,6 +6,10 @@
          *accessory*, head unit is the USB *host*. -->
     <uses-feature android:name="android.hardware.usb.accessory" android:required="true" />
 
+    <!-- Switching the phone's hotspot on/off for the head unit (HotspotControl); the owner grants it in Settings. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />

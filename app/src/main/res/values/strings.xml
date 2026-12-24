@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">AA Bridge</string>
+    <string name="app_name" translatable="false">MFLink</string>
 
     <string name="car_waiting_title">Start Android Auto on your phone</string>
     <string name="car_waiting_body">Open Android Auto, tap ⋮, then Start head unit server.</string>
@@ -31,7 +31,7 @@
     <string name="home_choose_car">Choose another car</string>
     <string name="home_found_nearby">Found %1$s nearby</string>
     <string name="home_wifi_off_title">Turn on Wi-Fi</string>
-    <string name="home_wifi_off_body">AA Bridge needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
+    <string name="home_wifi_off_body">MFLink needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
     <string name="home_wifi_settings">Wi-Fi settings</string>
     <string name="home_disconnect">Disconnect</string>
     <string name="home_send_logs">Send logs</string>
@@ -59,14 +59,14 @@
     <string name="setup_server_title">Start Android Auto\'s server</string>
     <string name="setup_server_body">Tap ⋮, then Start head unit server.</string>
     <string name="setup_car_title">Connect to your car</string>
-    <string name="setup_car_body">Plug in, then choose AA Bridge and Always. Or connect without a cable.</string>
+    <string name="setup_car_body">Plug in, then choose MFLink and Always. Or connect without a cable.</string>
     <string name="nearby_title">Nearby cars</string>
     <string name="nearby_looking">Looking for your car…</string>
     <string name="nearby_tap">Tap to connect</string>
     <string name="nearby_your_car">Your car</string>
     <string name="nearby_hint">Not listed? Make sure the car screen is on and showing the phone-link page.</string>
     <string name="nearby_permission_title">Allow Nearby devices</string>
-    <string name="nearby_permission_body">AA Bridge needs Nearby devices to find your car.</string>
+    <string name="nearby_permission_body">MFLink needs Nearby devices to find your car.</string>
     <string name="settings_wireless_car">Wireless car</string>
     <string name="settings_forget">Forget</string>
     <string name="settings_updates">Check for updates</string>
@@ -77,10 +77,10 @@
     <string name="help_tap_q">Android Auto needs a tap</string>
     <string name="help_tap_a">Android Auto\'s server stops when your phone restarts. Tap the notification, then ⋮ → Start head unit server.</string>
     <string name="help_ask_q">My phone asks which app to open</string>
-    <string name="help_ask_a">Choose AA Bridge, then Always. It won\'t ask again.</string>
+    <string name="help_ask_a">Choose MFLink, then Always. It won\'t ask again.</string>
     <string name="help_setup_again">Run setup again</string>
-    <string name="made_by">Made by Ali Morgan</string>
-    <string name="about_credit">Based on CarAALink by JObersi10</string>
+    <string name="made_by">Made by fahrizalmf</string>
+    <string name="about_credit">Based on AA Bridge by Ali Morgan and CarAALink by JObersi10</string>
     <string name="about_license">Free and open source, GPL-3.0</string>
     <string name="about_source">Source code</string>
     <string name="fgs_channel">Car connection</string>
@@ -90,7 +90,7 @@
     <string name="fgs_stop">Stop</string>
     <string name="fgs_connected_wireless">Connected wirelessly to %1$s</string>
     <string name="fgs_reconnecting_wireless">Reconnecting to %1$s…</string>
-    <string name="wireless_open_to_reconnect">Open AA Bridge to reconnect to %1$s</string>
+    <string name="wireless_open_to_reconnect">Open MFLink to reconnect to %1$s</string>
     <string name="ring_ready">Ready</string>
     <string name="ring_searching">Searching</string>
     <string name="ring_connecting">Connecting</string>
@@ -104,19 +104,19 @@
     <string name="link_wireless_short">Wireless</string>
     <string name="link_cable_short">Cable</string>
 
-    <!-- Support for the original developer (Ali). English in this fork; shown only from Settings. -->
-    <string name="support_if_helped" translatable="false">Did AA Bridge help you?</string>
-    <string name="support_popup_body" translatable="false">AA Bridge is made by Ali and stays free. If you want to thank him, you can buy him a coffee with any amount you like. No obligation at all.</string>
+    <!-- Support for the original AA Bridge developer (Ali Morgan); shown only from Settings. -->
+    <string name="support_if_helped">Did MFLink help you?</string>
+    <string name="support_popup_body">MFLink is built on AA Bridge, made by Ali Morgan and free for everyone. If you want to thank him, you can buy him a coffee, any amount. It\'s never required.</string>
     <string name="support_action" translatable="false">Support the original developer</string>
     <string name="support_not_now" translatable="false">Not now</string>
     <string name="support_already" translatable="false">I already did</string>
-    <string name="support_thanks" translatable="false">Thank you for supporting AA Bridge.</string>
-    <string name="support_banner" translatable="false">If AA Bridge helped you, buy its developer a coffee</string>
+    <string name="support_thanks">Thank you for supporting AA Bridge, the project MFLink is built on.</string>
+    <string name="support_banner">If MFLink helped you, buy the original AA Bridge developer a coffee</string>
     <string name="support_instapay" translatable="false">InstaPay (Egypt)</string>
     <string name="support_paypal" translatable="false">PayPal</string>
     <string name="support_not_in_egypt" translatable="false">Not in Egypt?</string>
     <string name="support_in_egypt" translatable="false">In Egypt?</string>
-    <string name="car_support_line" translatable="false">Buy the developer a coffee</string>
+    <string name="car_support_line" translatable="false">Buy the original developer a coffee</string>
     <string name="car_support_open_aa" translatable="false">Open Android Auto</string>
     <!-- Phone screen mirroring (YouTube and other apps Android Auto blocks) -->
     <string name="mirror_start">Show phone screen on car</string>
@@ -124,7 +124,7 @@
     <string name="mirror_hint">For YouTube and other apps Android Auto blocks. Turn the phone sideways for full screen. Sound plays over Bluetooth.</string>
     <string name="mirror_active">The car is showing this phone\'s screen</string>
     <string name="mirror_touch_off">Car touchscreen can\'t control the phone yet. Tap to turn on touch control</string>
-    <string name="mirror_touch_service_label">AA Bridge car touch</string>
+    <string name="mirror_touch_service_label">MFLink car touch</string>
     <string name="mirror_touch_service_description">Lets the car\'s touchscreen tap and swipe on this phone while its screen is shown on the car. It does not read what is on the screen.</string>
     <!-- Home: car picture and hotspot wireless -->
     <string name="hero_change_photo">Use a photo of my car</string>
@@ -143,12 +143,12 @@
     <string name="home_connect_same_wifi_hint">Phone and head unit on one Wi-Fi, or the phone joined the head unit\'s Wi-Fi</string>
     <string name="home_connect_wifi_direct">Other cars: Wi-Fi Direct</string>
     <string name="home_battery_title">Keep wireless connected with the screen off</string>
-    <string name="home_battery_hint">Tap and allow AA Bridge to skip battery optimisation. Also needed to connect by itself when you get in the car.</string>
+    <string name="home_battery_hint">Tap and allow MFLink to skip battery optimisation. Also needed to connect by itself when you get in the car.</string>
     <string name="home_car_youtube">YouTube on car</string>
     <string name="home_car_youtube_hint">Plays on the car screen</string>
     <string name="home_car_radio">Radio on car</string>
     <string name="home_car_radio_hint">Indonesian online radio</string>
-    <string name="car_home_title">AA Bridge</string>
+    <string name="car_home_title">MFLink</string>
     <string name="car_tile_aa">Android Auto</string>
     <string name="car_tile_aa_sub">Maps, music and calls</string>
     <string name="car_tile_youtube">YouTube</string>
@@ -211,21 +211,21 @@
     <string name="car_phone_playing">●  Playing</string>
     <string name="car_phone_paused">Paused</string>
     <string name="car_yt_signed_in">Signed in</string>
-    <string name="car_yt_sign_in_hint">Sign in on the phone: AA Bridge › Settings › YouTube account</string>
+    <string name="car_yt_sign_in_hint">Sign in on the phone: MFLink › Settings › YouTube account</string>
     <string name="yt_sign_in_title">Sign in to YouTube</string>
     <string name="yt_sign_in_close">Close</string>
     <string name="yt_sign_in_done">Signed in. YouTube on the car now uses this account.</string>
-    <string name="media_listener_label">AA Bridge now playing</string>
+    <string name="media_listener_label">MFLink now playing</string>
     <string name="car_voice_starting">Starting…</string>
     <string name="car_voice_listening">Speak now…</string>
     <string name="car_voice_thinking">Searching…</string>
     <string name="car_voice_nothing">Didn\'t catch that. Tap the mic and try again.</string>
     <string name="car_voice_network">Voice search needs internet on the phone.</string>
-    <string name="car_voice_no_mic">Allow the microphone for AA Bridge on the phone first.</string>
+    <string name="car_voice_no_mic">Allow the microphone for MFLink on the phone first.</string>
     <string name="car_voice_unavailable">Voice search isn\'t available on this phone (needs the Google app).</string>
     <string name="car_voice_cancel">Cancel</string>
     <string name="car_yt_search_hint">Search YouTube</string>
-    <string name="home_hotspot_turn_on_toast">Turn on the hotspot. AA Bridge connects by itself once it is on.</string>
+    <string name="home_hotspot_turn_on_toast">Turn on the hotspot. MFLink connects by itself once it is on.</string>
     <string name="home_reconnect">Reconnect</string>
     <string name="home_reconnect_hint">Frozen picture or no sound? Starts the connection over, no need to touch the car\'s Wi-Fi</string>
     <string name="lan_step_hotspot">Phone hotspot on</string>
@@ -245,10 +245,10 @@
     <string name="lan_step_device_hint">Something joined the hotspot (%1$s) but isn\'t answering as a head unit yet. On the head unit, open its phone-link app (EasyConnection / CarbitLink) and choose wireless.</string>
     <string name="lan_restart_hotspot">Still stuck? Turn the phone\'s hotspot off and on</string>
     <string name="home_bt_title">Connect as soon as you get in</string>
-    <string name="home_bt_hint">Allow Nearby devices: when the phone joins the car\'s Bluetooth, AA Bridge connects to the head unit by itself</string>
+    <string name="home_bt_hint">Allow Nearby devices: when the phone joins the car\'s Bluetooth, MFLink connects to the head unit by itself</string>
     <string name="car_bt_channel">Car detected</string>
     <string name="car_bt_detected_title">Car detected</string>
-    <string name="car_bt_detected_text">Tap to connect AA Bridge to the head unit</string>
+    <string name="car_bt_detected_text">Tap to connect MFLink to the head unit</string>
     <string name="home_mic_title">Allow the microphone</string>
     <string name="home_mic_hint">For voice search on the car (YouTube, radio)</string>
     <!-- Car dock and Home widgets (Indonesian, like the greeting) -->
@@ -297,7 +297,7 @@
     <string name="set_keys_first">Got it (%1$s).\nPress the same button once more.</string>
     <string name="set_keys_press">Press the %1$s button on the steering wheel twice, a second apart (30 seconds).</string>
     <string name="set_cancelled">Cancelled</string>
-    <string name="set_keys_nothing">Nothing came from the car twice in 30 seconds -- not over CarbitLink, EasyConnection or Bluetooth.\n\nCheck that AA Bridge is connected to the car and the car\'s Bluetooth is connected to this phone, then try again. If it still fails, tap Send logs on the Home screen and share it.</string>
+    <string name="set_keys_nothing">Nothing came from the car twice in 30 seconds -- not over CarbitLink, EasyConnection or Bluetooth.\n\nCheck that CarbitLink is connected to the car and the car\'s Bluetooth is connected to this phone, then try again. If it still fails, tap Send logs on the Home screen and share it.</string>
     <string name="set_profiles_save_as">+ Save current settings as…</string>
     <string name="set_profiles_save_title">Save current settings as</string>
     <string name="set_profiles_hint">e.g. My Car</string>
@@ -364,11 +364,11 @@
     <string name="pref_reconnect_wireless_automatically">Reconnect wireless automatically</string>
     <string name="pref_after_a_drop_keep_looking_for_the_head_u">After a drop, keep looking for the head unit while the phone\'s hotspot is on</string>
     <string name="pref_connect_when_the_car_s_bluetooth_connect">Connect when the car\'s Bluetooth connects</string>
-    <string name="pref_getting_in_the_car_is_enough_aa_bridge_s">Getting in the car is enough: AA Bridge starts looking for the head unit on the phone\'s hotspot by itself</string>
+    <string name="pref_getting_in_the_car_is_enough_aa_bridge_s">Getting in the car is enough: MFLink starts looking for the head unit on the phone\'s hotspot by itself</string>
     <string name="pref_stop_everything_when_the_car_goes_off">Stop everything when the car goes off</string>
     <string name="pref_head_unit_off_or_connection_lost_the_rad">Head unit off or connection lost: the radio, YouTube and music stop instead of playing on from the phone</string>
     <string name="pref_connect_when_the_app_opens">Connect when the app opens</string>
-    <string name="pref_opening_aa_bridge_connects_the_way_it_la">Opening AA Bridge connects the way it last did over hotspot or same Wi-Fi</string>
+    <string name="pref_opening_aa_bridge_connects_the_way_it_la">Opening MFLink connects the way it last did over hotspot or same Wi-Fi</string>
     <string name="pref_open_android_auto_on_connect">Open Android Auto on connect</string>
     <string name="pref_off_the_car_shows_the_home_screen_first">Off: the car shows the Home screen first; tap Android Auto there to open it</string>
     <string name="pref_connection">Connection</string>
@@ -385,4 +385,11 @@
     <string name="pref_on_a_crash_save_the_current_log_straight">On a crash, save the current log straight to Downloads automatically -- no need to dig through Developer tools afterward</string>
     <string name="pref_developer_tools">Developer tools</string>
     <string name="pref_log_export_car_preview">Log export, Car Preview</string>
+    <string name="home_hotspot_ctl_title">Let MFLink switch the hotspot</string>
+    <string name="home_hotspot_ctl_hint">Allow “Modify system settings”: the hotspot turns on by itself, and restarts when the head unit is stuck, so no more switching the head unit\'s Wi-Fi off and on</string>
+    <string name="lan_step_hotspot_auto">Turning the hotspot on…</string>
+    <string name="pref_hotspot_follows_car">Hotspot follows the car</string>
+    <string name="pref_hotspot_follows_car_summary">With “Modify system settings” allowed: on when connecting, restarted when the head unit doesn\'t answer, off when the car goes off</string>
+    <string name="home_basics_title">Allow notifications and location</string>
+    <string name="home_basics_hint">One tap: connection status, night mode and the weather on the car, voice search and the car's Bluetooth</string>
 </resources>

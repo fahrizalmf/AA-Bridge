@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.alimorgaan.aabridge"
         minSdk = 29
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.3.0"
+        versionCode = 9
+        versionName = "1.4.0-fz15"
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
         // Car-touchscreen control while mirroring needs an accessibility service. Play Protect's
         // "enhanced fraud protection" (Indonesia, Singapore, India, ...) refuses to install sideloaded
@@ -124,6 +124,8 @@ dependencies {
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     // YouTube website on the car in dark mode (algorithmic darkening for pages without their own dark style).
     implementation("androidx.webkit:webkit:1.10.0")
+    // Lets HotspotControl reach the tethering service (switching the phone's hotspot; LSPosed, Apache-2.0).
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     implementation("com.google.android.exoplayer:exoplayer-core:2.19.1")
     implementation("com.google.android.exoplayer:exoplayer-dash:2.19.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.4")

@@ -229,6 +229,23 @@ class SettingsActivity : AppCompatActivity() {
             val main = android.os.Handler(android.os.Looper.getMainLooper())
             var dialog: android.app.AlertDialog? = null
             var finished = false
+            val heardAtStart = buttons.heard
+            var prompt = getString(dev.caraalink.R.string.set_keys_press, action.label())
+            // What the owner can check without a log: connected to the car, the car's Bluetooth audio, and
+            // whether anything at all arrives while pressing (a screenshot of this tells which way is missing).
+            val status: () -> String = {
+                val car = dev.caraalink.connection.ConnectionStateHolder.snapshot.phase == dev.caraalink.connection.ConnectionPhase.STREAMING
+                val am = context.getSystemService(android.media.AudioManager::class.java)
+                val btAudio = am?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+                    ?.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }?.productName?.toString()
+                val count = buttons.heard - heardAtStart
+                listOf(
+                    getString(dev.caraalink.R.string.set_keys_status_car, getString(if (car) dev.caraalink.R.string.set_keys_yes else dev.caraalink.R.string.set_keys_no)),
+                    getString(dev.caraalink.R.string.set_keys_status_bt, btAudio ?: getString(dev.caraalink.R.string.set_keys_no)),
+                    getString(dev.caraalink.R.string.set_keys_status_heard, count,
+                        if (count > 0) dev.caraalink.link.ButtonIds.describe(buttons.lastHeard.orEmpty()) else "-"),
+                ).joinToString("\n")
+            }
             val finish: (String) -> Unit = finish@{ message ->
                 if (finished) return@finish
                 finished = true
@@ -245,13 +262,16 @@ class SettingsActivity : AppCompatActivity() {
                 main.post { finish(context.getString(dev.caraalink.R.string.set_keys_learned, learnedAction.label(), dev.caraalink.link.ButtonIds.describe(id))) }
             }
             buttons.onFirstPress = { id ->
-                main.post { if (!finished) dialog?.setMessage(context.getString(dev.caraalink.R.string.set_keys_first, dev.caraalink.link.ButtonIds.describe(id))) }
+                main.post {
+                    prompt = context.getString(dev.caraalink.R.string.set_keys_first, dev.caraalink.link.ButtonIds.describe(id))
+                    if (!finished) dialog?.setMessage(prompt + "\n\n" + status())
+                }
             }
             bt.start()
             buttons.startLearning(action)
             dialog = android.app.AlertDialog.Builder(context)
                 .setTitle(getString(dev.caraalink.R.string.set_keys_teach, action.label()))
-                .setMessage(getString(dev.caraalink.R.string.set_keys_press, action.label()))
+                .setMessage(prompt + "\n\n" + status())
                 .setNegativeButton(android.R.string.cancel) { _, _ -> finish(context.getString(dev.caraalink.R.string.set_cancelled)) }
                 .setCancelable(false)
                 .show()
@@ -259,10 +279,11 @@ class SettingsActivity : AppCompatActivity() {
                 override fun run() {
                     if (finished) return
                     if (!buttons.isLearning()) {
-                        finish(context.getString(dev.caraalink.R.string.set_keys_nothing))
+                        finish(context.getString(dev.caraalink.R.string.set_keys_nothing) + "\n\n" + status())
                         return
                     }
-                    main.postDelayed(this, 250)
+                    dialog?.setMessage(prompt + "\n\n" + status())
+                    main.postDelayed(this, 500)
                 }
             }
             main.postDelayed(watch, 250)

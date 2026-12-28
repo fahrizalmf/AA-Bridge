@@ -98,9 +98,17 @@ object CarButtons {
 
     fun isLearning() = learner.isLearning(SystemClock.elapsedRealtime())
 
+    /** Everything the car or Bluetooth sent, background traffic included: the teaching screen shows it live. */
+    @Volatile var heard = 0
+        private set
+    @Volatile var lastHeard: String? = null
+        private set
+
     /** @return true when [id] was used: recorded for teaching, or acted on as a button. */
     fun signal(context: Context, id: String, logger: DiagnosticLogger?): Boolean {
         val now = SystemClock.elapsedRealtime()
+        heard++
+        lastHeard = id
         val before = learner.lastSeen(id)
         if (ButtonIds.isPress(id) || before == null || now - before > 30_000) lastSignal = id to now
         val learning = learner.isLearning(now)

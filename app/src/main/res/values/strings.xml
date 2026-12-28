@@ -297,7 +297,12 @@
     <string name="set_keys_first">Got it (%1$s).\nPress the same button once more.</string>
     <string name="set_keys_press">Press the %1$s button on the steering wheel twice, a second apart (30 seconds).</string>
     <string name="set_cancelled">Cancelled</string>
-    <string name="set_keys_nothing">Nothing came from the car twice in 30 seconds -- not over CarbitLink, EasyConnection or Bluetooth.\n\nCheck that CarbitLink is connected to the car and the car\'s Bluetooth is connected to this phone, then try again. If it still fails, tap Send logs on the Home screen and share it.</string>
+    <string name="set_keys_nothing">Nothing came from the car twice in 30 seconds.\n\nConnect MFLink to the head unit and turn on the car\'s Bluetooth for this phone (call and media audio), then try again. If it still fails, send a screenshot of this message.</string>
+    <string name="set_keys_status_car">Connected to the head unit: %1$s</string>
+    <string name="set_keys_status_bt">Car Bluetooth audio: %1$s</string>
+    <string name="set_keys_status_heard">Signals during this test: %1$d (last: %2$s)</string>
+    <string name="set_keys_yes">yes</string>
+    <string name="set_keys_no">no</string>
     <string name="set_profiles_save_as">+ Save current settings as…</string>
     <string name="set_profiles_save_title">Save current settings as</string>
     <string name="set_profiles_hint">e.g. My Car</string>

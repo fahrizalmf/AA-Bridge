@@ -288,7 +288,12 @@
     <string name="set_keys_first">Dapat (%1$s).\nTekan tombol yang sama sekali lagi.</string>
     <string name="set_keys_press">Tekan tombol %1$s di setir dua kali, berjarak sedetik (30 detik).</string>
     <string name="set_cancelled">Dibatalkan</string>
-    <string name="set_keys_nothing">Tidak ada sinyal dari mobil dua kali dalam 30 detik -- tidak lewat CarbitLink, EasyConnection, maupun Bluetooth.\n\nPastikan CarbitLink tersambung ke mobil dan Bluetooth mobil tersambung ke HP ini, lalu coba lagi. Jika masih gagal, ketuk Kirim log di layar Home dan bagikan.</string>
+    <string name="set_keys_nothing">Tidak ada sinyal dari mobil dua kali dalam 30 detik.\n\nSambungkan MFLink ke head unit dan nyalakan Bluetooth mobil untuk HP ini (audio telepon dan media), lalu coba lagi. Jika masih gagal, kirim screenshot pesan ini.</string>
+    <string name="set_keys_status_car">Tersambung ke head unit: %1$s</string>
+    <string name="set_keys_status_bt">Bluetooth audio mobil: %1$s</string>
+    <string name="set_keys_status_heard">Sinyal selama tes ini: %1$d (terakhir: %2$s)</string>
+    <string name="set_keys_yes">ya</string>
+    <string name="set_keys_no">tidak</string>
     <string name="set_profiles_save_as">+ Simpan pengaturan saat ini sebagai…</string>
     <string name="set_profiles_save_title">Simpan pengaturan saat ini sebagai</string>
     <string name="set_profiles_hint">mis. Mobil Saya</string>

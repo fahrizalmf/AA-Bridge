@@ -22,6 +22,9 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import dev.caraalink.R
 import dev.caraalink.diagnostics.DiagnosticLogger
+import dev.caraalink.link.BtMediaButtons
+import dev.caraalink.link.CarMedia
+import dev.caraalink.link.MediaAction
 import dev.caraalink.youtube.YtAccount
 import dev.caraalink.settings.Lang
 
@@ -54,6 +57,8 @@ class CarYouTubeWebPresentation(
     private var voice: CarVoice? = null
     private lateinit var progress: View
     private lateinit var progressTrack: FrameLayout
+    private var bt: BtMediaButtons? = null
+    private var steeringHook: ((MediaAction) -> Boolean)? = null
 
     private fun dp(v: Int) = CarUi.dp(context, v)
 
@@ -97,6 +102,12 @@ class CarYouTubeWebPresentation(
         }
         web = webView
         YtAccount.applyTheme(CarUi.dark)
+        // Steering wheel: a WebView's video has no media session of its own, so Bluetooth next/previous went
+        // to whatever app played last. Claim the buttons while YouTube is on the car and act on the page.
+        if (dev.caraalink.settings.AppSettings.steeringKeysEnabled(context)) bt = BtMediaButtons(context.applicationContext, logger).also { it.start() }
+        val hook: (MediaAction) -> Boolean = { action -> steer(action) }
+        steeringHook = hook
+        CarMedia.youtube = hook
 
         val signedIn = YtAccount.isSignedIn()
         // Android Auto style top bar: back, a search pill with the mic, home, and the account.
@@ -232,7 +243,29 @@ class CarYouTubeWebPresentation(
         keyboard = null
     }
 
+    /**
+     * A steering-wheel button while a video is open (watch page or Shorts): next = the player's next button,
+     * else the next suggested video, else 30 s ahead; previous = back to the start, or the video before;
+     * play/pause = the video itself. Anywhere else the button falls through to the radio or the phone.
+     */
+    private fun steer(action: MediaAction): Boolean {
+        val w = web ?: return false
+        val path = runCatching { Uri.parse(w.url ?: "").path.orEmpty() }.getOrDefault("")
+        if (!path.startsWith("/watch") && !path.startsWith("/shorts")) return false
+        val js = when (action) {
+            MediaAction.NEXT -> JS_NEXT
+            MediaAction.PREVIOUS -> JS_PREVIOUS
+            MediaAction.PLAY_PAUSE -> JS_PLAY_PAUSE
+        }
+        w.evaluateJavascript(js) { result -> logger.log("youtube web: steering $action -> $result") }
+        return true
+    }
+
     override fun onStop() {
+        if (CarMedia.youtube === steeringHook) CarMedia.youtube = null
+        steeringHook = null
+        bt?.stop()
+        bt = null
         voice?.close()
         voice = null
         // Gone from the car: stop the video and free the renderer; the sign-in stays in the cookies.
@@ -252,6 +285,32 @@ class CarYouTubeWebPresentation(
     private companion object {
         const val HOME_URL = "https://m.youtube.com/"
         const val ACCOUNT_URL = "https://m.youtube.com/feed/account"
+
+        const val JS_NEXT = """(function(){
+  var sel=['.ytp-next-button','button[aria-label*="Next"]','button[aria-label*="next"]','button[aria-label*="Berikutnya"]','button[aria-label*="berikutnya"]'];
+  for(var i=0;i<sel.length;i++){var b=document.querySelector(sel[i]);if(b&&b.offsetParent!==null&&!b.disabled){b.click();return 'next button';}}
+  if(location.pathname.indexOf('/shorts')===0){window.scrollBy(0,window.innerHeight);return 'next short';}
+  var cur=new URLSearchParams(location.search).get('v');
+  var as=document.querySelectorAll('a[href*="/watch?v="]');
+  for(var j=0;j<as.length;j++){var u=new URL(as[j].href,location.href);var id=u.searchParams.get('v');if(id&&id!==cur){location.href=u.href;return 'suggested '+id;}}
+  var v=document.querySelector('video');
+  if(v){v.currentTime=Math.min(isFinite(v.duration)?v.duration:v.currentTime+30,v.currentTime+30);return 'skip 30s';}
+  return 'nothing';
+})()"""
+
+        const val JS_PREVIOUS = """(function(){
+  var v=document.querySelector('video');
+  if(v&&v.currentTime>5){v.currentTime=0;return 'restart';}
+  if(location.pathname.indexOf('/shorts')===0){window.scrollBy(0,-window.innerHeight);return 'previous short';}
+  history.back();return 'back';
+})()"""
+
+        const val JS_PLAY_PAUSE = """(function(){
+  var v=document.querySelector('video');
+  if(!v)return 'no video';
+  if(v.paused){v.play();return 'play';}
+  v.pause();return 'pause';
+})()"""
     }
 }
 

@@ -76,8 +76,9 @@ class MainActivity : ComponentActivity() {
         dev.caraalink.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
             Toast.makeText(this, getString(R.string.set_crash_restarted, summary), Toast.LENGTH_LONG).show()
         }
-        // No automatic update check in this fork: the updates it finds are the original app's releases,
-        // which can't install over this build (different signature) and would drop this fork's features.
+        // Over-the-air updates from this app's own GitHub repo (every Actions build is a Release): a quiet
+        // look at most every 12 hours; Settings › Check for updates looks right away.
+        if (savedInstanceState == null) dev.caraalink.update.UpdateChecker.checkIfDue(this)
         maybeAutoStartOnAttach(intent, recreated = savedInstanceState != null)
         maybeAutoConnectWireless(recreated = savedInstanceState != null)
         maybeStartAaTls(intent)

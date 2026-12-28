@@ -8,9 +8,12 @@ import dev.caraalink.connection.ConnectionPhase
 
 enum class HomeState { READY, NEEDS_TAP, CONNECTED, SEARCHING, CONNECTING, NOT_FOUND, WIFI_OFF }
 
-/** The server comes first: without it nothing works, car or not. */
-fun homeState(serverRunning: Boolean, carConnected: Boolean, wireless: WirelessPhase = WirelessPhase.IDLE): HomeState = when {
-    !serverRunning -> HomeState.NEEDS_TAP
+/**
+ * In Android Auto mode the server comes first: without it Android Auto can't start. Radio + YouTube mode
+ * doesn't need it at all ([needsServer] false), so it is never asked for there.
+ */
+fun homeState(serverRunning: Boolean, carConnected: Boolean, wireless: WirelessPhase = WirelessPhase.IDLE, needsServer: Boolean = true): HomeState = when {
+    needsServer && !serverRunning -> HomeState.NEEDS_TAP
     carConnected -> HomeState.CONNECTED
     wireless == WirelessPhase.SEARCHING || wireless == WirelessPhase.RECONNECTING -> HomeState.SEARCHING
     wireless == WirelessPhase.CONNECTING -> HomeState.CONNECTING

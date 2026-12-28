@@ -235,7 +235,19 @@ object AppSettings {
         prefs(context).edit().putString("car_display_name", name?.trim()?.takeIf { it.isNotEmpty() }).apply()
 
     /** Off: a car that connects shows AA Bridge's own Home first; Android Auto opens from its icon. */
-    fun openAaOnConnect(context: Context): Boolean = prefs(context).getBoolean("open_aa_on_connect", false)
+    fun openAaOnConnect(context: Context): Boolean =
+        phoneMode(context) == MODE_AA || prefs(context).getBoolean("open_aa_on_connect", false)
+
+    const val MODE_MEDIA = "media"
+    const val MODE_AA = "aa"
+
+    /**
+     * What the phone's Home is set up for: "media" (default) -- radio and YouTube on the car, which need no
+     * Android Auto head-unit server -- or "aa", Android Auto (server status shown, opened on connect).
+     */
+    fun phoneMode(context: Context): String = prefs(context).getString("phone_mode", MODE_MEDIA) ?: MODE_MEDIA
+
+    fun setPhoneMode(context: Context, mode: String) = prefs(context).edit().putString("phone_mode", mode).apply()
 
     /** YouTube on the car: false (default) = YouTube's website with sign-in; true = the built-in player. */
     fun youtubeBuiltInPlayer(context: Context): Boolean = prefs(context).getString("youtube_mode", "web") == "player"

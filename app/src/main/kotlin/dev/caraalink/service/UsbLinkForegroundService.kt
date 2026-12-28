@@ -216,6 +216,7 @@ class UsbLinkForegroundService : Service() {
                 else if (intent.getStringExtra(EXTRA_LAN_MODE) == LAN_HOTSPOT) AppSettings.LanMode.HOTSPOT
                 else AppSettings.lanMode(this),
                 fromCarBluetooth = intent.getBooleanExtra(EXTRA_FROM_CAR_BT, false),
+                restartHotspot = intent.getBooleanExtra(EXTRA_RESTART_HOTSPOT, false),
             )
             ACTION_START_MIRROR -> startMirror(intent)
             ACTION_RECONNECT -> reconnectNow()
@@ -475,7 +476,7 @@ class UsbLinkForegroundService : Service() {
      * Wireless for cars whose head unit connects to the phone's hotspot (CarbitLink "Android WiFi").
      * Same protocol and session as Wi-Fi Direct; only finding the car differs (see HotspotFinder).
      */
-    private fun beginHotspot(mode: AppSettings.LanMode, fromCarBluetooth: Boolean = false) {
+    private fun beginHotspot(mode: AppSettings.LanMode, fromCarBluetooth: Boolean = false, restartHotspot: Boolean = false) {
         startForegroundWithMic(wireless = true)
         if (ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
             wirelessLog.log("start hotspot ignored: cable session active")
@@ -510,7 +511,25 @@ class UsbLinkForegroundService : Service() {
             !HotspotFinder.hasLocalNetwork(false)
         ) {
             wirelessLog.log("hotspot is off -- turning it on")
-            HotspotControl.start(this) { ok, detail -> wirelessLog.log("hotspot on: ${if (ok) "ok" else "failed"} ($detail)") }
+            HotspotControl.start(this) { ok, detail ->
+                wirelessLog.log("hotspot on: ${if (ok) "ok" else "failed"} ($detail)")
+                if (!ok) onHotspotControlFailed(detail)
+            }
+        } else if (restartHotspot && mode == AppSettings.LanMode.HOTSPOT && AppSettings.hotspotFollowsCar(this) &&
+            HotspotControl.canControl(this)
+        ) {
+            // Connect tapped with the hotspot already on: switch it off and on right away, which is what made
+            // the head unit connect when done by hand -- it joins afresh and its phone-link app wakes up.
+            hotspotKicks = 1
+            kickPending = true
+            wirelessLog.log("connect tapped -- restarting the hotspot so the head unit joins afresh")
+            HotspotControl.restart(this) { ok, detail ->
+                kickPending = false
+                hotspotUpSince = 0L
+                deviceSeenSince = 0L
+                wirelessLog.log("hotspot restart: ${if (ok) "ok" else "failed"} ($detail)")
+                if (!ok) onHotspotControlFailed(detail)
+            }
         }
         // A head unit that connects by itself as soon as it joins the hotspot is let in straight away.
         SocketTransport.lanOpen = true
@@ -859,6 +878,16 @@ class UsbLinkForegroundService : Service() {
         }
     }
 
+    /**
+     * This phone wouldn't let the app switch its hotspot: say so (with the reason, for the log and the owner)
+     * and open the hotspot page, so it can be switched off and on by hand this time.
+     */
+    private fun onHotspotControlFailed(detail: String) {
+        hotspotKicks = MAX_HOTSPOT_KICKS
+        runCatching { android.widget.Toast.makeText(this, getString(R.string.hotspot_ctl_failed, detail), android.widget.Toast.LENGTH_LONG).show() }
+        runCatching { dev.caraalink.ui.openHotspotSettings(this) }
+    }
+
     /** The car went off: the hotspot goes off too (when it follows the car), so the next drive starts fresh. */
     private fun hotspotOffWithCar() {
         if (lanMode != AppSettings.LanMode.HOTSPOT || !AppSettings.hotspotFollowsCar(this) || !HotspotControl.canControl(this)) return
@@ -880,7 +909,8 @@ class UsbLinkForegroundService : Service() {
         val direct = wirelessTarget?.takeIf { !isHotspot }
         val mode = if (isHotspot) lanMode else AppSettings.lanMode(this)
         closeWireless(disconnect = false)
-        if (direct != null) beginWireless(direct) else beginHotspot(mode)
+        // Reconnect on the hotspot: off-and-on too, as the Connect button does (when the app may).
+        if (direct != null) beginWireless(direct) else beginHotspot(mode, restartHotspot = true)
     }
 
     /** Once a minute: no hotspot/Wi-Fi address twice in a row means the car is gone for now; stop searching. */
@@ -1136,6 +1166,8 @@ class UsbLinkForegroundService : Service() {
         /** Nobody on the hotspot this long (a head unit joins within ~20 s): restart it once. */
         private const val KICK_NOTHING_MS = 30_000L
         const val EXTRA_FROM_CAR_BT = "from_car_bt"
+        /** Connect tapped on the phone: restart the hotspot right away if it is already on. */
+        const val EXTRA_RESTART_HOTSPOT = "restart_hotspot"
         const val EXTRA_LAN_MODE = "lan_mode"
         const val LAN_HOTSPOT = "hotspot"
         const val LAN_SAME_WIFI = "same_wifi"

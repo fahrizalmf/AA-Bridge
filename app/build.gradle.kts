@@ -31,8 +31,13 @@ android {
         applicationId = "io.github.alimorgaan.aabridge"
         minSdk = 29
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.4.0-fz15"
+        // On GitHub Actions every build counts up (100 + run number), so the in-app updater (OTA) can tell a
+        // newer build from the one installed; a local build stays 9.
+        val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = if (ciRun != null) 100 + ciRun else 9
+        versionName = if (ciRun != null) "1.5.0-fz16 (build ${100 + ciRun})" else "1.5.0-fz16"
+        // The repo the updater looks for new builds in: the one this build came from (owner/name).
+        buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
         // Car-touchscreen control while mirroring needs an accessibility service. Play Protect's
         // "enhanced fraud protection" (Indonesia, Singapore, India, ...) refuses to install sideloaded

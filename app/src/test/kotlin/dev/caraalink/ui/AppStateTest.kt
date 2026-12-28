@@ -71,4 +71,11 @@ class AppStateTest {
         assertEquals(picked, carToRetry(ConnectionSnapshot(target = picked), remembered))
         assertEquals(remembered, carToRetry(ConnectionSnapshot(), remembered))
     }
+
+    @Test
+    fun radioAndYouTubeModeNeverAsksForTheAndroidAutoServer() {
+        assertEquals(HomeState.READY, homeState(serverRunning = false, carConnected = false, needsServer = false))
+        assertEquals(HomeState.CONNECTED, homeState(serverRunning = false, carConnected = true, needsServer = false))
+        assertEquals(HomeState.NEEDS_TAP, homeState(serverRunning = false, carConnected = false, needsServer = true))
+    }
 }

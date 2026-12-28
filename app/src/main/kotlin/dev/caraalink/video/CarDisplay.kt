@@ -69,6 +69,9 @@ class CarDisplay(
     }
     private var themeWatching = false
 
+    /** The odd-even popup has been shown on this connection (one CarDisplay per connection). */
+    private var oddEvenShown = false
+
     /** What was said to the voice button on the car Home, for the YouTube screen about to open. */
     private var youTubeQuery: String? = null
 
@@ -253,6 +256,9 @@ class CarDisplay(
                             youTubeQuery = query
                             onOpenApp(Mode.YOUTUBE)
                         },
+                        // Today's odd-even plate day, the first time the car Home shows on this connection.
+                        showOddEvenPopup = !oddEvenShown,
+                        onOddEvenOk = { oddEvenShown = true },
                     )
                 }
                 else -> {

@@ -162,12 +162,13 @@ fun startWireless(context: Context, address: String? = null, name: String? = nul
 }
 
 /** For head units that join the phone's own hotspot instead of using Wi-Fi Direct. */
-fun startHotspot(context: Context, mode: AppSettings.LanMode = AppSettings.lanMode(context)) {
+fun startHotspot(context: Context, mode: AppSettings.LanMode = AppSettings.lanMode(context), restartHotspot: Boolean = false) {
     val extra = if (mode == AppSettings.LanMode.SAME_WIFI) UsbLinkForegroundService.LAN_SAME_WIFI else UsbLinkForegroundService.LAN_HOTSPOT
     context.startForegroundService(
         Intent(context, UsbLinkForegroundService::class.java)
             .setAction(UsbLinkForegroundService.ACTION_START_HOTSPOT)
-            .putExtra(UsbLinkForegroundService.EXTRA_LAN_MODE, extra),
+            .putExtra(UsbLinkForegroundService.EXTRA_LAN_MODE, extra)
+            .putExtra(UsbLinkForegroundService.EXTRA_RESTART_HOTSPOT, restartHotspot),
     )
 }
 
@@ -180,10 +181,24 @@ fun reconnect(context: Context) {
  * Hotspot in one tap: start looking for the head unit and, if the phone's hotspot is still off, open the
  * hotspot settings; AA Bridge carries on by itself as soon as it's on.
  */
-fun connectViaHotspot(context: Context) {
+fun connectViaHotspot(context: Context, askedForControl: Boolean = false) {
+    // With "Modify system settings" the app does the hotspot itself: on if it is off, off-and-on if it is on
+    // (that is what made the head unit connect when done by hand). One tap, nothing else to do.
+    if (dev.caraalink.wireless.HotspotControl.canControl(context) && AppSettings.hotspotFollowsCar(context)) {
+        startHotspot(context, AppSettings.LanMode.HOTSPOT, restartHotspot = true)
+        return
+    }
+    // Android 11+ without that permission yet: ask once, explaining why; "Not now" carries on by hand.
+    if (!askedForControl && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && AppSettings.hotspotFollowsCar(context)) {
+        android.app.AlertDialog.Builder(context)
+            .setTitle(R.string.home_hotspot_ctl_title)
+            .setMessage(R.string.hotspot_ctl_ask)
+            .setPositiveButton(R.string.hotspot_ctl_allow) { _, _ -> dev.caraalink.wireless.HotspotControl.requestPermission(context) }
+            .setNegativeButton(R.string.hotspot_ctl_not_now) { _, _ -> connectViaHotspot(context, askedForControl = true) }
+            .show()
+        return
+    }
     startHotspot(context, AppSettings.LanMode.HOTSPOT)
-    // With "Modify system settings" the service turns the hotspot on itself: nothing to open.
-    if (dev.caraalink.wireless.HotspotControl.canControl(context) && AppSettings.hotspotFollowsCar(context)) return
     if (!dev.caraalink.wireless.HotspotFinder.hasLocalNetwork(false)) {
         Toast.makeText(context, R.string.home_hotspot_turn_on_toast, Toast.LENGTH_LONG).show()
         openHotspotSettings(context)
@@ -219,7 +234,9 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
     val serverRunning = rememberServerRunning()
     val connection = rememberConnection()
     val carConnected = connection.phase.isCarConnected()
-    val state = homeState(serverRunning, carConnected, connection.wireless)
+    var mode by remember { mutableStateOf(AppSettings.phoneMode(context)) }
+    val aaMode = mode == AppSettings.MODE_AA
+    val state = homeState(serverRunning, carConnected, connection.wireless, needsServer = aaMode)
     val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
     var customName by remember { mutableStateOf(AppSettings.carDisplayName(context)) }
     val carName = displayCarName(customName, connection.carName ?: searchName) ?: stringResource(R.string.home_your_car)
@@ -244,6 +261,10 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             .systemBarsPadding(),
     ) {
         DashTopBar(onOpenSettings)
+        ModeSwitch(aaMode) { aa ->
+            mode = if (aa) AppSettings.MODE_AA else AppSettings.MODE_MEDIA
+            AppSettings.setPhoneMode(context, mode)
+        }
         if (showSupportBanner) SupportBanner(onOpenSupport, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
@@ -262,7 +283,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             }
             Spacer(Modifier.height(18.dp))
             val title = when (state) {
-                HomeState.READY -> stringResource(R.string.home_ready_title)
+                HomeState.READY -> stringResource(if (aaMode) R.string.home_ready_title else R.string.home_media_ready_title)
                 HomeState.NEEDS_TAP -> stringResource(R.string.home_needs_tap_title)
                 HomeState.CONNECTED -> carName
                 HomeState.SEARCHING, HomeState.CONNECTING -> customName ?: searchName ?: stringResource(R.string.nearby_your_car)
@@ -274,9 +295,9 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 HomeState.WIFI_OFF -> stringResource(R.string.home_wifi_off_title)
             }
             val body = when (state) {
-                HomeState.READY -> R.string.home_ready_body
+                HomeState.READY -> if (aaMode) R.string.home_ready_body else R.string.home_media_ready_body
                 HomeState.NEEDS_TAP -> R.string.home_needs_tap_body
-                HomeState.CONNECTED -> R.string.home_connected_body
+                HomeState.CONNECTED -> if (aaMode) R.string.home_connected_body else R.string.home_media_connected_body
                 HomeState.SEARCHING -> R.string.home_searching_body
                 HomeState.CONNECTING -> R.string.home_connecting_body
                 HomeState.NOT_FOUND -> R.string.home_not_found_body
@@ -298,8 +319,9 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             Spacer(Modifier.height(20.dp))
             val cable = carConnected && connection.link == CarLink.CABLE
             StatusCard(
-                listOf(
-                    StatusItem(
+                listOfNotNull(
+                    // The Android Auto server only matters in Android Auto mode.
+                    if (!aaMode) null else StatusItem(
                         painterResource(R.drawable.ic_server), stringResource(R.string.tile_server),
                         stringResource(if (serverRunning) R.string.status_on else R.string.status_off),
                         if (serverRunning) Lamp.ON else Lamp.ALERT,
@@ -328,7 +350,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 ),
             )
             Spacer(Modifier.height(16.dp))
-            HomeActions(state, connection, onOpenNearby)
+            HomeActions(state, connection, onOpenNearby, aaMode)
             SendLogsLink()
             Spacer(Modifier.height(16.dp))
         }
@@ -352,23 +374,53 @@ private fun RenameCarDialog(current: String, onDismiss: () -> Unit, onSave: (Str
     )
 }
 
+/**
+ * Radio + YouTube | Android Auto: two separate ways to use the app. Radio and YouTube on the car need no
+ * Android Auto head-unit server, so that mode never asks for it.
+ */
+@Composable
+private fun ModeSwitch(aaMode: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+            .background(Dash.Track, androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+            .padding(4.dp),
+    ) {
+        for ((aa, label) in listOf(false to R.string.home_mode_media, true to R.string.home_mode_aa)) {
+            val on = aa == aaMode
+            Box(
+                Modifier.weight(1f).height(44.dp)
+                    .background(if (on) Dash.Tile else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                    .clickable { onChange(aa) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(label), color = if (on) Dash.Teal else Dash.Muted,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+    }
+}
+
 /** The main and secondary actions; each state offers its own next step. */
 @Composable
-private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpenNearby: () -> Unit) {
+private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpenNearby: () -> Unit, aaMode: Boolean) {
     val context = LocalContext.current
     when (state) {
         HomeState.READY -> {
-            // Head units that join a shared network: the phone's hotspot, or the same Wi-Fi as the phone.
-            LanTile(R.drawable.ic_wifi, R.string.home_connect_hotspot, R.string.home_connect_hotspot_hint) {
-                connectViaHotspot(context)
-            }
+            // One tap: the phone's hotspot and the head unit, nothing else to do (see connectViaHotspot).
+            GlowButton(stringResource(R.string.home_connect_hotspot), { connectViaHotspot(context) })
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.home_connect_hotspot_hint), style = MaterialTheme.typography.bodySmall, color = Dash.Muted, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
             Spacer(Modifier.height(8.dp))
             LanTile(R.drawable.ic_wifi, R.string.home_connect_same_wifi, R.string.home_connect_same_wifi_hint) {
                 startHotspot(context, AppSettings.LanMode.SAME_WIFI)
             }
             BatteryTile()
             PermissionTiles()
-            DashLink(stringResource(R.string.home_connect_wifi_direct), onOpenNearby)
+            // Wi-Fi Direct is how Android Auto-only head units connect; not needed for radio and YouTube.
+            if (aaMode) DashLink(stringResource(R.string.home_connect_wifi_direct), onOpenNearby)
         }
         HomeState.SEARCHING, HomeState.CONNECTING -> {
             if (connection.lanStep != null) {

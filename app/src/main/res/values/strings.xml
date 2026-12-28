@@ -130,7 +130,7 @@
     <string name="hero_change_photo">Use a photo of my car</string>
     <string name="hero_use_drawing">Use the drawing</string>
     <string name="home_connect_hotspot">Connect via phone hotspot</string>
-    <string name="home_connect_hotspot_hint">Turn this phone\'s hotspot on and connect the head unit to it</string>
+    <string name="home_connect_hotspot_hint">One tap: MFLink switches the phone\'s hotspot and finds the head unit by itself</string>
     <string name="hotspot_car_name">Head unit (hotspot)</string>
     <!-- Home status card -->
     <string name="status_on">On</string>
@@ -392,4 +392,28 @@
     <string name="pref_hotspot_follows_car_summary">With “Modify system settings” allowed: on when connecting, restarted when the head unit doesn\'t answer, off when the car goes off</string>
     <string name="home_basics_title">Allow notifications and location</string>
     <string name="home_basics_hint">One tap: connection status, night mode and the weather on the car, voice search and the car\'s Bluetooth</string>
+    <string name="home_mode_media">Radio + YouTube</string>
+    <string name="home_mode_aa">Android Auto</string>
+    <string name="home_media_ready_title">Ready for radio and YouTube</string>
+    <string name="home_media_ready_body">No Android Auto server and no cable needed: connect the head unit over the phone\'s hotspot.</string>
+    <string name="home_media_connected_body">Radio and YouTube are on the car screen.</string>
+    <string name="hotspot_ctl_ask">To connect in one tap, MFLink switches the phone\'s hotspot off and on by itself (what you did by hand). Android asks once: allow “Modify system settings” for MFLink.</string>
+    <string name="hotspot_ctl_allow">Allow</string>
+    <string name="hotspot_ctl_not_now">Not now</string>
+    <string name="hotspot_ctl_failed">This phone won\'t let MFLink switch the hotspot (%1$s). Switch it off and on here.</string>
+    <string name="car_oe_popup_title">Today: %1$s plates</string>
+    <string name="car_oe_popup_body">Cars with %1$s number plates may use the odd-even roads today.</string>
+    <string name="car_oe_popup_ok">OK</string>
+    <string name="update_no_repo">Updates come from the GitHub build: install a build made by GitHub Actions.</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_failed">Update check failed: %1$s</string>
+    <string name="update_latest">You have the latest build (%1$s)</string>
+    <string name="update_available">MFLink update: build %1$d</string>
+    <string name="update_question">A newer build is ready (you have %1$s). Download and install it now? Your settings stay.</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Later</string>
+    <string name="update_allow_install">Allow MFLink to install apps (once), then tap Install again.</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_download_failed">The update download failed. Try again.</string>
+    <string name="update_channel">App updates</string>
 </resources>

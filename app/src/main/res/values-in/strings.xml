@@ -125,7 +125,7 @@
     <string name="hero_change_photo">Pakai foto mobil saya</string>
     <string name="hero_use_drawing">Pakai gambar</string>
     <string name="home_connect_hotspot">Sambung lewat hotspot HP</string>
-    <string name="home_connect_hotspot_hint">Nyalakan hotspot HP ini dan sambungkan head unit ke hotspot tersebut</string>
+    <string name="home_connect_hotspot_hint">Sekali klik: MFLink mengatur hotspot HP dan menemukan head unit sendiri</string>
     <string name="hotspot_car_name">Head unit (hotspot)</string>
     <string name="status_on">Nyala</string>
     <string name="status_off">Mati</string>
@@ -382,4 +382,28 @@
     <string name="pref_hotspot_follows_car_summary">Jika “Ubah setelan sistem” diizinkan: menyala saat menyambung, di-restart saat head unit tidak menjawab, mati saat mobil mati</string>
     <string name="home_basics_title">Izinkan notifikasi dan lokasi</string>
     <string name="home_basics_hint">Sekali ketuk: status koneksi, mode malam dan cuaca di mobil, pencarian suara, dan Bluetooth mobil</string>
+    <string name="home_mode_media">Radio + YouTube</string>
+    <string name="home_mode_aa">Android Auto</string>
+    <string name="home_media_ready_title">Siap untuk radio dan YouTube</string>
+    <string name="home_media_ready_body">Tanpa server Android Auto dan tanpa kabel: sambungkan head unit lewat hotspot HP.</string>
+    <string name="home_media_connected_body">Radio dan YouTube tersedia di layar mobil.</string>
+    <string name="hotspot_ctl_ask">Agar cukup 1 klik, MFLink mematikan dan menyalakan hotspot HP sendiri (yang tadinya Anda lakukan manual). Android meminta izin sekali: izinkan “Ubah setelan sistem” untuk MFLink.</string>
+    <string name="hotspot_ctl_allow">Izinkan</string>
+    <string name="hotspot_ctl_not_now">Nanti</string>
+    <string name="hotspot_ctl_failed">HP ini tidak mengizinkan MFLink mengatur hotspot (%1$s). Matikan lalu nyalakan hotspot di sini.</string>
+    <string name="car_oe_popup_title">Hari ini plat %1$s</string>
+    <string name="car_oe_popup_body">Kendaraan berplat nomor %1$s boleh melintas di jalan ganjil-genap hari ini.</string>
+    <string name="car_oe_popup_ok">OK</string>
+    <string name="update_no_repo">Update berasal dari build GitHub: pasang build buatan GitHub Actions.</string>
+    <string name="update_checking">Memeriksa update…</string>
+    <string name="update_failed">Gagal memeriksa update: %1$s</string>
+    <string name="update_latest">Sudah versi terbaru (%1$s)</string>
+    <string name="update_available">Update MFLink: build %1$d</string>
+    <string name="update_question">Build baru tersedia (Anda memakai %1$s). Unduh dan pasang sekarang? Pengaturan tetap tersimpan.</string>
+    <string name="update_install">Pasang</string>
+    <string name="update_later">Nanti</string>
+    <string name="update_allow_install">Izinkan MFLink memasang aplikasi (sekali saja), lalu ketuk Pasang lagi.</string>
+    <string name="update_downloading">Mengunduh update…</string>
+    <string name="update_download_failed">Gagal mengunduh update. Coba lagi.</string>
+    <string name="update_channel">Update aplikasi</string>
 </resources>

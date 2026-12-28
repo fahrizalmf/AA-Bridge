@@ -47,6 +47,10 @@ class CarHomePresentation(
     private val onOpenRadio: () -> Unit,
     /** What was said to the dock's voice button: open YouTube on its search results. */
     private val onSearchYouTube: (String) -> Unit = {},
+    /** Show today's odd-even plate day in a popup that only OK closes (once per connection). */
+    private val showOddEvenPopup: Boolean = false,
+    /** OK pressed on that popup. */
+    private val onOddEvenOk: () -> Unit = {},
 ) : Presentation(context, display) {
 
     private val main = Handler(Looper.getMainLooper())
@@ -125,6 +129,58 @@ class CarHomePresentation(
         setContentView(root)
         applyBackground()
         updateDay()
+        if (showOddEvenPopup) root.addView(oddEvenPopup(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    /**
+     * "Hari ini plat GANJIL": today's odd-even plate day as soon as the car connects, over a dimmed screen.
+     * Only the OK button closes it (touching around it does nothing), so it is always seen.
+     */
+    private fun oddEvenPopup(): View {
+        val now = Calendar.getInstance()
+        val odd = OddEven.today(now)
+        val color = if (odd) CarUi.AMBER else CarUi.ACCENT
+        val word = Lang.str(context, if (odd) R.string.car_odd else R.string.car_even)
+        lateinit var overlay: FrameLayout
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = CarUi.card(context, 32, CarUi.SHEET)
+            elevation = dp(16).toFloat()
+            setPadding(dp(36), dp(28), dp(36), dp(26))
+            // The date as a big number in the day's colour.
+            addView(CarUi.text(context, now.get(Calendar.DAY_OF_MONTH).toString(), 52f, color, bold = true).apply {
+                typeface = CarUi.clockFont(context)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                background = CarUi.circle(Color.argb(if (CarUi.dark) 46 else 30, Color.red(color), Color.green(color), Color.blue(color)))
+            }, LinearLayout.LayoutParams(dp(104), dp(104)))
+            addView(CarUi.text(context, Lang.str(context, R.string.car_oe_popup_title, word), 30f, CarUi.TEXT, bold = true).apply { gravity = Gravity.CENTER },
+                wrap().apply { topMargin = dp(18) })
+            addView(CarUi.text(context, SimpleDateFormat("EEEE, d MMMM yyyy", Lang.effective(context)).format(Date()), 17f, CarUi.MUTED).apply { gravity = Gravity.CENTER },
+                wrap().apply { topMargin = dp(6) })
+            addView(CarUi.text(context, Lang.str(context, R.string.car_oe_popup_body, word), 15f, CarUi.MUTED).apply {
+                gravity = Gravity.CENTER
+                maxWidth = dp(420)
+            }, wrap().apply { topMargin = dp(10) })
+            addView(CarUi.text(context, Lang.str(context, R.string.car_oe_popup_ok), 20f, CarUi.ON_ACCENT, bold = true).apply {
+                gravity = Gravity.CENTER
+                background = CarUi.rounded(CarUi.ACCENT, dp(32))
+                isClickable = true
+                CarUi.pressable(this)
+                setOnClickListener {
+                    (overlay.parent as? ViewGroup)?.removeView(overlay)
+                    onOddEvenOk()
+                }
+            }, LinearLayout.LayoutParams(dp(240), dp(64)).apply { topMargin = dp(24) })
+        }
+        overlay = FrameLayout(context).apply {
+            setBackgroundColor(CarUi.SCRIM)
+            // Swallows touches around the card: only OK closes it.
+            isClickable = true
+            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        return overlay
     }
 
     private fun weight(w: Float, first: Boolean = false) =

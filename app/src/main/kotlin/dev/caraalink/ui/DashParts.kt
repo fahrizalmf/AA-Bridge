@@ -219,6 +219,7 @@ fun Byline(modifier: Modifier = Modifier) {
     Text(
         "${stringResource(R.string.made_by)} · v${dev.caraalink.BuildConfig.VERSION_NAME} (${dev.caraalink.BuildConfig.GIT_SHA})",
         modifier, color = Dash.Muted, fontSize = 11.sp,
+        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
 }
 
@@ -230,7 +231,8 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // weight(1f): a long version line must never push the settings gear off the screen.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Dash.Teal, Dash.Cyan))),
                 contentAlignment = Alignment.Center,
@@ -243,6 +245,7 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
                 Byline()
             }
         }
+        Spacer(Modifier.width(8.dp))
         Box(Modifier.size(44.dp).clip(CircleShape).background(Dash.Tile).border(1.dp, Dash.TileBorder, CircleShape)) {
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings), tint = Dash.Teal)

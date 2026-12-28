@@ -79,10 +79,12 @@ jobs:
         run: |
           VC=$((100 + ${{ github.run_number }}))
           cp app/build/outputs/apk/debug/app-debug.apk MFLink.apk
-          cp app/build/outputs/apk/debugTouch/app-debugTouch.apk MFLink-full.apk
-          gh release create "build-$VC" MFLink.apk MFLink-full.apk \
+          # The full build carries notification access and accessibility, which Play Protect blocks when an APK is
+          # opened from a browser, chat app or file manager in Indonesia: install that one with adb only.
+          cp app/build/outputs/apk/debugTouch/app-debugTouch.apk MFLink-full-adb-only.apk
+          gh release create "build-$VC" MFLink.apk MFLink-full-adb-only.apk \
             --title "MFLink build $VC" \
-            --notes "Automatic build from ${GITHUB_SHA::7}. Open MFLink > Settings > Check for updates to install." \
+            --notes "Automatic build from ${GITHUB_SHA::7}. Install MFLink.apk (or open MFLink > Settings > Check for updates). MFLink-full-adb-only.apk: install with adb install -r only." \
             --latest
           gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^build-' | sort -t- -k2 -n -r | tail -n +11 |
             while read old; do gh release delete "$old" --yes --cleanup-tag || true; done

@@ -38,7 +38,6 @@ private const val ASK_AUTOMATICALLY = false
 class MainActivity : ComponentActivity() {
 
     companion object {
-        private const val HOTSPOT_POLL_MS = 4_000L
         private const val TAG = "MainActivity"
     }
 
@@ -51,14 +50,6 @@ class MainActivity : ComponentActivity() {
      * Opening the app reconnects the way it last streamed over a shared network (phone hotspot or same
      * Wi-Fi), when Settings allows it and nothing is connected or connecting yet.
      */
-    private fun maybeAutoConnectWireless(recreated: Boolean) {
-        if (recreated || !AppSettings.setupComplete(this)) return
-        if (!AppSettings.autoConnectOnOpen(this) || !AppSettings.lanLastUsed(this)) return
-        if (dev.caraalink.connection.ConnectionStateHolder.snapshot.link != dev.caraalink.connection.CarLink.NONE) return
-        Log.i(TAG, "auto-connect: starting ${AppSettings.lanMode(this)}")
-        runCatching { dev.caraalink.ui.startHotspot(this) }.onFailure { Log.w(TAG, "auto-connect failed", it) }
-    }
-
     // The language chosen in Settings (Lang), not only the phone's.
     override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(dev.caraalink.settings.Lang.wrap(newBase))
 
@@ -80,10 +71,7 @@ class MainActivity : ComponentActivity() {
         // Over-the-air updates from this app's own GitHub repo (every Actions build is a Release): a quiet
         // look at most every 12 hours; Settings › Check for updates looks right away.
         if (savedInstanceState == null) dev.caraalink.update.UpdateChecker.checkIfDue(this)
-        // "Always ready" chosen in Settings: wait in the background too (off by default, see hotspotPoll).
-        if (savedInstanceState == null) dev.caraalink.service.UsbLinkForegroundService.watchHotspot(this)
         maybeAutoStartOnAttach(intent, recreated = savedInstanceState != null)
-        maybeAutoConnectWireless(recreated = savedInstanceState != null)
         maybeStartAaTls(intent)
         carLaunchPending = launchedByCar(intent)
         val firstScreen = if (AppSettings.setupComplete(this)) Screen.HOME else Screen.SETUP
@@ -215,43 +203,8 @@ class MainActivity : ComponentActivity() {
 
     // When the app is already running, picking it in the USB chooser delivers
     // the attach intent here instead of onCreate.
-    // ---- Search for the head unit only while the app is open --------------------------------------------------
-    // Opening MFLink with the hotspot on, or turning the hotspot on while MFLink is open, starts the search by
-    // itself (no tap). Nothing runs in the background just because the hotspot is on -- it may be for a laptop.
-    private val hotspotHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var hotspotWasOn = false
-    private val hotspotPoll = object : Runnable {
-        override fun run() {
-            val on = dev.caraalink.wireless.HotspotFinder.hotspotOn()
-            if (on && !hotspotWasOn) searchOnHotspot()
-            hotspotWasOn = on
-            hotspotHandler.postDelayed(this, HOTSPOT_POLL_MS)
-        }
-    }
-
-    private fun searchOnHotspot() {
-        val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
-        val busy = snap.link == dev.caraalink.connection.CarLink.CABLE ||
-            snap.phase == dev.caraalink.connection.ConnectionPhase.STREAMING ||
-            snap.wireless == dev.caraalink.connection.WirelessPhase.SEARCHING ||
-            snap.wireless == dev.caraalink.connection.WirelessPhase.CONNECTING ||
-            snap.wireless == dev.caraalink.connection.WirelessPhase.RECONNECTING
-        if (busy) return
-        Log.i(TAG, "app open with the hotspot on: looking for the head unit")
-        runCatching { dev.caraalink.ui.startHotspot(this, AppSettings.LanMode.HOTSPOT) }
-            .onFailure { Log.w(TAG, "hotspot search failed to start", it) }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        hotspotHandler.removeCallbacks(hotspotPoll)
-    }
-
     override fun onResume() {
         super.onResume()
-        hotspotWasOn = false
-        hotspotHandler.removeCallbacks(hotspotPoll)
-        hotspotHandler.post(hotspotPoll)
         if (builtInLanguage != null && builtInLanguage != dev.caraalink.settings.Lang.choice(this)) {
             recreate()
             return
@@ -274,7 +227,7 @@ class MainActivity : ComponentActivity() {
         // Opening the app connects to the remembered car; the cable and a running attempt both win.
         // Without Nearby devices the scan can only fail; Home's Connect without a cable asks for it instead.
         val canScan = checkSelfPermission(dev.caraalink.ui.NEARBY_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (canScan && dev.caraalink.ui.shouldAutoConnect(dev.caraalink.connection.ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this) != null)) {
+        if (canScan && AppSettings.autoConnectOnOpen(this) && dev.caraalink.ui.shouldAutoConnect(dev.caraalink.connection.ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this) != null)) {
             dev.caraalink.ui.startWireless(this)
         }
     }

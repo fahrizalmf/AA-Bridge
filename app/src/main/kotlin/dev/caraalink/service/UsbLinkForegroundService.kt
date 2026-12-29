@@ -507,15 +507,21 @@ class UsbLinkForegroundService : Service() {
             wirelessLog.log("start hotspot ignored: cable session active")
             return
         }
-        // Already searching or streaming the same way: a second tap (or auto-connect) changes nothing.
-        if (isHotspot && lanMode == mode && (carHost != null || hotspotFinder != null)) {
-            wirelessLog.log("start $mode ignored: already connecting/connected")
-            return
+        // Always fresh: Connect tapped while something is still running (a search, a half-open link, an old
+        // session) throws all of it away first, so nothing stale from before stands between the phone and the
+        // head unit -- new listeners, new search, new session.
+        if (isHotspot || session != null || hotspotFinder != null) {
+            wirelessLog.log("connect tapped -- dropping the old search/session and starting fresh")
+            transportReconnectRunnable?.let { handler.removeCallbacks(it) }
+            transportReconnectRunnable = null
+            val old = session
+            session = null
+            old?.stop()
         }
         wirelessLog.log("start $mode: waiting for the head unit")
         stopping = false
         acquireWakeLock()
-        closeWireless(disconnect = false)
+        closeWireless(disconnect = true)
         lanMode = mode
         AppSettings.setLanMode(this, mode)
         acquireWifiLock()
@@ -792,6 +798,16 @@ class UsbLinkForegroundService : Service() {
         session = null
         if (stopping || (wirelessLink == null && !isHotspot)) return
         wirelessLog.log("wireless session ended: $reason")
+        // Hotspot/same Wi-Fi after the car was showing MFLink: the head unit went off or dropped the link. Stop
+        // everything (radio, music, YouTube, Android Auto) and MFLink itself -- nothing waits or reconnects in
+        // the background. The next drive starts fresh from the app's Connect button.
+        if (isHotspot && wirelessStreamed) {
+            wirelessLog.log("head unit disconnected -- stopping everything (connect again from the app)")
+            dev.caraalink.link.CarMedia.stopAll(this, phoneLog, "head unit disconnected")
+            dev.caraalink.aa.AaSessionProbe.active?.stop()
+            endWireless(WirelessPhase.IDLE)
+            return
+        }
         val gone = reason.startsWith("head unit gone") || reason.startsWith("phone's Wi-Fi")
         // The car was switched off (its Bluetooth went just before, or it is gone and its Bluetooth is off):
         // disconnect everything instead of waiting on a car that isn't coming back this drive. The next

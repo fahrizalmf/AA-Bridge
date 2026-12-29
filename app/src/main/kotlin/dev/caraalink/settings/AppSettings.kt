@@ -198,16 +198,16 @@ object AppSettings {
     fun setHelloFirst(context: Context, label: String) = prefs(context).edit().putString("hello_first", label).apply()
 
     /** Keep trying to get the car back after a wireless drop (for up to 10 minutes). */
-    fun autoReconnect(context: Context): Boolean = prefs(context).getBoolean("wireless_auto_reconnect", true)
+    @Suppress("UNUSED_PARAMETER") fun autoReconnect(context: Context): Boolean = false // fresh every time: no reconnect after a drop
 
     /** Opening the app starts the last hotspot/same-Wi-Fi connection on its own. */
-    fun autoConnectOnOpen(context: Context): Boolean = prefs(context).getBoolean("wireless_auto_connect", true)
+    @Suppress("UNUSED_PARAMETER") fun autoConnectOnOpen(context: Context): Boolean = false // only the Connect button connects
 
     /** Car screens light by day, dark at night ("auto"), or always "light" / "dark" (CarTheme). */
     fun carTheme(context: Context): String = prefs(context).getString("car_theme", "auto") ?: "auto"
 
     /** Start looking for the head unit (hotspot / same Wi-Fi) as soon as the phone joins the car's Bluetooth. */
-    fun startWithCarBluetooth(context: Context): Boolean = prefs(context).getBoolean("start_with_car_bt", true)
+    @Suppress("UNUSED_PARAMETER") fun startWithCarBluetooth(context: Context): Boolean = false // only the Connect button connects
 
     /** Bluetooth addresses of the car's head unit, learned while a car session was streaming. */
     fun carBluetooth(context: Context): Set<String> = prefs(context).getStringSet("car_bt_devices", emptySet()).orEmpty()
@@ -230,7 +230,7 @@ object AppSettings {
      * connects the moment the head unit joins it. Off by default -- the hotspot is often on for a laptop, and
      * searching then only costs battery. Normally MFLink searches only while the app is open.
      */
-    fun autoHotspotWatch(context: Context): Boolean = prefs(context).getBoolean("auto_hotspot_watch", false)
+    @Suppress("UNUSED_PARAMETER") fun autoHotspotWatch(context: Context): Boolean = false // nothing waits in the background
 
     /** null = not tried yet; false = this phone refused to let the app switch its hotspot (error 14 and the like). */
     fun hotspotSwitchWorks(context: Context): Boolean? = when (prefs(context).getInt("hotspot_switch_works", -1)) {

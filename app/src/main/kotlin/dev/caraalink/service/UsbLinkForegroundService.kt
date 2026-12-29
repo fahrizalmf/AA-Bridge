@@ -94,7 +94,13 @@ class UsbLinkForegroundService : Service() {
     /** Before the first stream, hotspot mode gives up at this elapsedRealtime. */
     private var hotspotDeadline = 0L
 
+    /** The head unit answered on this hotspot connection (its CLIENT_INFO arrived), even if no picture came yet. */
+    @Volatile private var wirelessCarSeen = false
+
     private val stateListener: (ConnectionSnapshot) -> Unit = {
+        if (it.link == CarLink.WIRELESS && (it.phase == ConnectionPhase.ATTACHED || it.phase == ConnectionPhase.STREAMING)) {
+            wirelessCarSeen = true
+        }
         updateNotification(it)
         // A reconnect that streams again refills the budget; a dead link never streams, so it still gives up.
         if (it.phase == ConnectionPhase.STREAMING && it.link == CarLink.WIRELESS && it.wireless != WirelessPhase.IDLE) {
@@ -356,6 +362,8 @@ class UsbLinkForegroundService : Service() {
         session?.stop()
         session = null
         ConnectionStateHolder.removeListener(stateListener)
+        // Nothing runs any more: no notification may stay behind.
+        runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
         dev.caraalink.wireless.CarBluetooth.onCarGone = null
         detachStopRunnable?.let { handler.removeCallbacks(it) }
         detachStopRunnable = null
@@ -529,6 +537,7 @@ class UsbLinkForegroundService : Service() {
         val target = RememberedCar(getString(name), HOTSPOT_ADDRESS)
         wirelessTarget = target
         wirelessStreamed = false
+        wirelessCarSeen = false
         searchFromCarBt = fromCarBluetooth
         ConnectionStateHolder.update {
             it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
@@ -801,10 +810,13 @@ class UsbLinkForegroundService : Service() {
         // Hotspot/same Wi-Fi after the car was showing MFLink: the head unit went off or dropped the link. Stop
         // everything (radio, music, YouTube, Android Auto) and MFLink itself -- nothing waits or reconnects in
         // the background. The next drive starts fresh from the app's Connect button.
-        if (isHotspot && wirelessStreamed) {
+        // Also when it had only just answered (no picture yet): a link that breaks is not retried in the background.
+        if (isHotspot && (wirelessStreamed || wirelessCarSeen)) {
             wirelessLog.log("head unit disconnected -- stopping everything (connect again from the app)")
             dev.caraalink.link.CarMedia.stopAll(this, phoneLog, "head unit disconnected")
             dev.caraalink.aa.AaSessionProbe.active?.stop()
+            // A deliberate stop, not a "connection problem": the phone's Home shows plain Connect again.
+            ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.DISCONNECTED, lastError = null) }
             endWireless(WirelessPhase.IDLE)
             return
         }
@@ -1253,6 +1265,9 @@ class UsbLinkForegroundService : Service() {
 
     private fun updateNotification(snapshot: ConnectionSnapshot) {
         maybeScheduleReconnect(snapshot)
+        // Stopping or stopped: a late state change (the closed session reporting ERROR a moment after) must not
+        // post the notification again -- that left "Connection problem, trying again" behind with nothing running.
+        if (stopping || cleaningUp || fgTypes == 0) return
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, buildNotification(snapshot))
     }
@@ -1274,7 +1289,8 @@ class UsbLinkForegroundService : Service() {
         val statusText = when {
             watching && snapshot.link != CarLink.WIRELESS && snapshot.link != CarLink.CABLE ->
                 getString(R.string.fgs_waiting_hotspot)
-            snapshot.link == CarLink.WIRELESS && snapshot.wireless == WirelessPhase.SEARCHING && watching ->
+            snapshot.link == CarLink.WIRELESS && isHotspot &&
+                (snapshot.wireless == WirelessPhase.SEARCHING || snapshot.wireless == WirelessPhase.CONNECTING) ->
                 getString(R.string.fgs_waiting_head_unit)
             snapshot.link == CarLink.WIRELESS && snapshot.wireless == WirelessPhase.RECONNECTING ->
                 getString(R.string.fgs_reconnecting_wireless, carName)

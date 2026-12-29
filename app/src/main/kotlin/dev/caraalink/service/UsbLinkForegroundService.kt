@@ -975,8 +975,7 @@ class UsbLinkForegroundService : Service() {
     private var apReceiverRegistered = false
 
     /** The phone's hotspot itself (ap0, swlan0, ...), not an ordinary Wi-Fi connection. */
-    private fun hotspotIsOn(): Boolean =
-        HotspotFinder.localAddresses(false).any { (name, _) -> dev.caraalink.wireless.HotspotNet.isLikelyHotspot(name) }
+    private fun hotspotIsOn(): Boolean = HotspotFinder.hotspotOn()
 
     /** Android says the hotspot went on or off (not a public broadcast, but every phone sends it). */
     private val apReceiver = object : android.content.BroadcastReceiver() {

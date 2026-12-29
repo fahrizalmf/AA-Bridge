@@ -133,6 +133,9 @@ class HotspotFinder(
         /** True while the phone has a hotspot (or, same-Wi-Fi mode, a Wi-Fi) address the head unit could reach. */
         fun hasLocalNetwork(sameWifi: Boolean): Boolean = localAddresses(sameWifi).isNotEmpty()
 
+        /** The phone's own hotspot is on (ap0, swlan0, ...), as opposed to an ordinary Wi-Fi connection. */
+        fun hotspotOn(): Boolean = localAddresses(false).any { (name, _) -> HotspotNet.isLikelyHotspot(name) }
+
         fun localAddresses(sameWifi: Boolean): List<Pair<String, Inet4Address>> = runCatching {
             NetworkInterface.getNetworkInterfaces().toList()
                 .filter { it.isUp && !it.isLoopback }

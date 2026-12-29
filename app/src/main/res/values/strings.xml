@@ -425,5 +425,5 @@
     <string name="fgs_waiting_hotspot">Ready: connects when the phone\'s hotspot is on and the head unit joins</string>
     <string name="fgs_waiting_head_unit">Hotspot on: waiting for the head unit to join</string>
     <string name="pref_auto_hotspot_watch">Always ready (connect by itself)</string>
-    <string name="pref_auto_hotspot_watch_summary">While the phone\'s hotspot is on, MFLink waits in the background and connects the moment the head unit joins. Keeps a small notification.</string>
+    <string name="pref_auto_hotspot_watch_summary">Off: MFLink looks for the head unit only while the app is open (no battery used when the hotspot is on for something else). On: it also waits in the background whenever the hotspot is on, which uses some battery.</string>
 </resources>

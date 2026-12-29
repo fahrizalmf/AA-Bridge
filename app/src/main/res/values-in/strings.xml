@@ -415,5 +415,5 @@
     <string name="fgs_waiting_hotspot">Siap: tersambung sendiri saat hotspot HP menyala dan head unit masuk</string>
     <string name="fgs_waiting_head_unit">Hotspot menyala: menunggu head unit masuk</string>
     <string name="pref_auto_hotspot_watch">Selalu siap (sambung otomatis)</string>
-    <string name="pref_auto_hotspot_watch_summary">Selama hotspot HP menyala, MFLink menunggu di latar belakang dan langsung tersambung begitu head unit masuk. Menampilkan notifikasi kecil.</string>
+    <string name="pref_auto_hotspot_watch_summary">Mati: MFLink mencari head unit hanya saat aplikasi dibuka (tidak memakan baterai saat hotspot dipakai untuk perangkat lain). Nyala: juga menunggu di latar belakang setiap hotspot menyala, memakai sedikit baterai.</string>
 </resources>

@@ -177,6 +177,11 @@
             android:summary="@string/pref_getting_in_the_car_is_enough_aa_bridge_s"
             android:defaultValue="true" />
         <SwitchPreferenceCompat
+            android:key="auto_hotspot_watch"
+            android:title="@string/pref_auto_hotspot_watch"
+            android:summary="@string/pref_auto_hotspot_watch_summary"
+            android:defaultValue="true" />
+        <SwitchPreferenceCompat
             android:key="hotspot_follows_car"
             android:title="@string/pref_hotspot_follows_car"
             android:summary="@string/pref_hotspot_follows_car_summary"

@@ -16,6 +16,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets Home ask to be left out of battery optimisation, which otherwise drops wireless with the screen off. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -112,6 +113,17 @@
             android:name=".service.UsbLinkForegroundService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|microphone|location|mediaProjection" />
+
+        <!-- Always ready after the phone starts or MFLink updates: waits for the hotspot and the head unit. -->
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- The car's Bluetooth connecting starts the wireless connection by itself; it dropping stops what plays. -->
         <receiver

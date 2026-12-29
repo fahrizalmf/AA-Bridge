@@ -225,6 +225,23 @@ object AppSettings {
      */
     fun hotspotFollowsCar(context: Context): Boolean = prefs(context).getBoolean("hotspot_follows_car", true)
 
+    /**
+     * Always ready: while the phone's hotspot is on, MFLink waits in the background and connects the moment
+     * the head unit joins it -- nothing to tap.
+     */
+    fun autoHotspotWatch(context: Context): Boolean = prefs(context).getBoolean("auto_hotspot_watch", true)
+
+    /** null = not tried yet; false = this phone refused to let the app switch its hotspot (error 14 and the like). */
+    fun hotspotSwitchWorks(context: Context): Boolean? = when (prefs(context).getInt("hotspot_switch_works", -1)) {
+        1 -> true
+        0 -> false
+        else -> null
+    }
+
+    fun setHotspotSwitchWorks(context: Context, works: Boolean) {
+        prefs(context).edit().putInt("hotspot_switch_works", if (works) 1 else 0).apply()
+    }
+
     /** When the head unit goes away (switched off, connection lost), stop the radio, YouTube and music too. */
     fun stopWithCar(context: Context): Boolean = prefs(context).getBoolean("stop_with_car", true)
 

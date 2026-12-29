@@ -218,6 +218,7 @@ class UsbLinkForegroundService : Service() {
                 fromCarBluetooth = intent.getBooleanExtra(EXTRA_FROM_CAR_BT, false),
                 restartHotspot = intent.getBooleanExtra(EXTRA_RESTART_HOTSPOT, false),
             )
+            ACTION_WATCH_HOTSPOT -> startWatch()
             ACTION_START_MIRROR -> startMirror(intent)
             ACTION_RECONNECT -> reconnectNow()
             ACTION_CAR_APP -> {
@@ -232,6 +233,8 @@ class UsbLinkForegroundService : Service() {
             ACTION_STOP_MIRROR -> session?.stopMirror()
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
+                // Stopped by hand from the notification: no waiting for the hotspot either, until the app opens again.
+                stopWatch()
                 stopping = true
                 stopSelfCleanly()
             }
@@ -348,6 +351,7 @@ class UsbLinkForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        stopWatch()
         closeWireless(disconnect = true)
         session?.stop()
         session = null
@@ -397,8 +401,9 @@ class UsbLinkForegroundService : Service() {
         // The microphone type only exists from Android 11; on 10 it's an undeclared type and throws.
         if (micGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
-                startForeground(NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or location)
+                val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or location
+                startForeground(NOTIFICATION_ID, notification, types)
+                fgTypes = types
                 phoneLog.log("service started with microphone")
                 return
             } catch (e: SecurityException) {
@@ -406,8 +411,19 @@ class UsbLinkForegroundService : Service() {
             }
         }
         phoneLog.log("service started without microphone (permission=$micGranted)")
-        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location)
+        try {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location)
+            fgTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location
+        } catch (e: SecurityException) {
+            // Started from the background (hotspot came on, car Bluetooth): location isn't allowed there either.
+            Log.w(TAG, "startForeground with location refused -- connectedDevice only", e)
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            fgTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        }
     }
+
+    /** The foreground types the service runs with now (0 = not in the foreground). */
+    private var fgTypes = 0
 
     /**
      * The owner agreed to share the phone screen (MirrorConsentActivity). Android 14 wants the service to be
@@ -426,8 +442,9 @@ class UsbLinkForegroundService : Service() {
         val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val withMic = if (micGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else base
-        val started = runCatching { startForeground(NOTIFICATION_ID, notification, withMic) }
-            .recoverCatching { startForeground(NOTIFICATION_ID, notification, base) }
+        val started = runCatching { startForeground(NOTIFICATION_ID, notification, withMic); withMic }
+            .recoverCatching { startForeground(NOTIFICATION_ID, notification, base); base }
+        started.getOrNull()?.let { fgTypes = it }
         if (started.isFailure) {
             phoneLog.log("mirror: foreground start refused: ${started.exceptionOrNull()}")
             return
@@ -476,8 +493,16 @@ class UsbLinkForegroundService : Service() {
      * Wireless for cars whose head unit connects to the phone's hotspot (CarbitLink "Android WiFi").
      * Same protocol and session as Wi-Fi Direct; only finding the car differs (see HotspotFinder).
      */
-    private fun beginHotspot(mode: AppSettings.LanMode, fromCarBluetooth: Boolean = false, restartHotspot: Boolean = false) {
+    private fun beginHotspot(
+        mode: AppSettings.LanMode,
+        fromCarBluetooth: Boolean = false,
+        restartHotspot: Boolean = false,
+        fromWatch: Boolean = false,
+    ) {
+        // From the hotspot coming on too: try for the microphone (voice search on the car), Android may say no.
         startForegroundWithMic(wireless = true)
+        // Once the hotspot way is in use, the end of a drive goes back to waiting instead of stopping.
+        if (mode == AppSettings.LanMode.HOTSPOT && AppSettings.autoHotspotWatch(this)) enableWatch()
         if (ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
             wirelessLog.log("start hotspot ignored: cable session active")
             return
@@ -507,16 +532,16 @@ class UsbLinkForegroundService : Service() {
         hotspotKicks = 0
         hotspotUpSince = 0L
         deviceSeenSince = 0L
-        if (mode == AppSettings.LanMode.HOTSPOT && AppSettings.hotspotFollowsCar(this) && HotspotControl.canControl(this) &&
-            !HotspotFinder.hasLocalNetwork(false)
+        if (!fromWatch && mode == AppSettings.LanMode.HOTSPOT && AppSettings.hotspotFollowsCar(this) && HotspotControl.canControl(this) &&
+            !hotspotIsOn()
         ) {
             wirelessLog.log("hotspot is off -- turning it on")
             HotspotControl.start(this) { ok, detail ->
                 wirelessLog.log("hotspot on: ${if (ok) "ok" else "failed"} ($detail)")
                 if (!ok) onHotspotControlFailed(detail)
             }
-        } else if (restartHotspot && mode == AppSettings.LanMode.HOTSPOT && AppSettings.hotspotFollowsCar(this) &&
-            HotspotControl.canControl(this)
+        } else if (!fromWatch && restartHotspot && mode == AppSettings.LanMode.HOTSPOT && AppSettings.hotspotFollowsCar(this) &&
+            HotspotControl.canControl(this) && hotspotIsOn()
         ) {
             // Connect tapped with the hotspot already on: switch it off and on right away, which is what made
             // the head unit connect when done by hand -- it joins afresh and its phone-link app wakes up.
@@ -544,7 +569,9 @@ class UsbLinkForegroundService : Service() {
         handler.post(lanStepPoll)
         // Bounded either way, so opening the app at home doesn't search all day: longer with auto-reconnect.
         // Started by the car's Bluetooth: the driver is in the car, so wait longer for the hotspot to come on.
-        val searchMs = if (fromCarBluetooth) CAR_BT_SEARCH_MS else if (AppSettings.autoReconnect(this)) LAN_SEARCH_MS else HOTSPOT_SEARCH_MS
+        // Started by the hotspot coming on: keep waiting for as long as it stays on (lanWatch ends it when it goes).
+        val searchMs = if (fromWatch) LAN_RECONNECT_MAX_MS else if (fromCarBluetooth) CAR_BT_SEARCH_MS
+            else if (AppSettings.autoReconnect(this)) LAN_SEARCH_MS else HOTSPOT_SEARCH_MS
         hotspotDeadline = android.os.SystemClock.elapsedRealtime() + searchMs
         armWirelessTimeout(searchMs) { endWireless(WirelessPhase.NOT_FOUND) }
     }
@@ -884,7 +911,10 @@ class UsbLinkForegroundService : Service() {
      */
     private fun onHotspotControlFailed(detail: String) {
         hotspotKicks = MAX_HOTSPOT_KICKS
-        runCatching { android.widget.Toast.makeText(this, getString(R.string.hotspot_ctl_failed, detail), android.widget.Toast.LENGTH_LONG).show() }
+        wirelessLog.log("hotspot switching not available: $detail")
+        // The hotspot is already on: nothing for the owner to do, MFLink just waits for the head unit.
+        if (hotspotIsOn()) return
+        runCatching { android.widget.Toast.makeText(this, R.string.hotspot_turn_on_waiting, android.widget.Toast.LENGTH_LONG).show() }
         runCatching { dev.caraalink.ui.openHotspotSettings(this) }
     }
 
@@ -931,8 +961,135 @@ class UsbLinkForegroundService : Service() {
     private fun endWireless(phase: WirelessPhase) {
         wirelessLog.log("wireless ended: $phase")
         ConnectionStateHolder.update { it.copy(wireless = phase) }
+        if (watching && AppSettings.autoHotspotWatch(this)) {
+            backToWatch()
+            return
+        }
         stopping = true
         stopSelfCleanly()
+    }
+
+    // ---- Always ready: wait for the phone's hotspot, then for the head unit on it ----------------------------
+
+    private var watching = false
+    private var apReceiverRegistered = false
+
+    /** The phone's hotspot itself (ap0, swlan0, ...), not an ordinary Wi-Fi connection. */
+    private fun hotspotIsOn(): Boolean =
+        HotspotFinder.localAddresses(false).any { (name, _) -> dev.caraalink.wireless.HotspotNet.isLikelyHotspot(name) }
+
+    /** Android says the hotspot went on or off (not a public broadcast, but every phone sends it). */
+    private val apReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val state = intent.getIntExtra("wifi_state", -1)
+            wirelessLog.log("hotspot state changed: $state")
+            // 13 = on. Its address takes a moment to appear, so look a little later too.
+            handler.removeCallbacks(watchPoll)
+            handler.postDelayed(watchPoll, if (state == 13) 1_500 else 3_000)
+        }
+    }
+
+    /** Every 15 s while waiting: the hotspot came on and nothing is running -> start waiting for the head unit. */
+    private val watchPoll = object : Runnable {
+        override fun run() {
+            handler.removeCallbacks(this)
+            if (!watching) return
+            handler.postDelayed(this, WATCH_POLL_MS)
+            val snap = ConnectionStateHolder.snapshot
+            val busy = session != null || pendingAccessory != null || snap.link == CarLink.CABLE ||
+                snap.phase == ConnectionPhase.STREAMING ||
+                snap.wireless == WirelessPhase.SEARCHING || snap.wireless == WirelessPhase.CONNECTING ||
+                snap.wireless == WirelessPhase.RECONNECTING
+            if (busy || !hotspotIsOn()) return
+            wirelessLog.log("hotspot is on -- waiting for the head unit to join (always ready)")
+            beginHotspot(AppSettings.LanMode.HOTSPOT, fromWatch = true)
+        }
+    }
+
+    /** Started from the app, the phone starting up, or the car's Bluetooth: wait quietly for the hotspot. */
+    private fun startWatch() {
+        if (!AppSettings.autoHotspotWatch(this)) {
+            stopWatch()
+            val snap = ConnectionStateHolder.snapshot
+            val busy = session != null || snap.phase == ConnectionPhase.STREAMING || snap.wireless == WirelessPhase.SEARCHING ||
+                snap.wireless == WirelessPhase.CONNECTING || snap.wireless == WirelessPhase.RECONNECTING
+            if (!busy) { stopping = true; stopSelfCleanly() }
+            return
+        }
+        // Already in the foreground (a drive is on): keep its types -- dropping the microphone would break voice search.
+        if (fgTypes != 0) {
+            runCatching { startForeground(NOTIFICATION_ID, buildNotification(ConnectionStateHolder.snapshot), fgTypes) }
+        } else if (!startForegroundQuietly()) {
+            return
+        }
+        enableWatch()
+        handler.removeCallbacks(watchPoll)
+        handler.post(watchPoll)
+    }
+
+    private fun enableWatch() {
+        if (watching) return
+        watching = true
+        wirelessLog.log("always ready: waiting for the hotspot and the head unit")
+        if (!apReceiverRegistered) {
+            val filter = IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED")
+            // A system broadcast: exported so Android can deliver it (only the system sends this one).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(apReceiver, filter, Context.RECEIVER_EXPORTED)
+            else registerReceiver(apReceiver, filter)
+            apReceiverRegistered = true
+        }
+        handler.removeCallbacks(watchPoll)
+        handler.postDelayed(watchPoll, WATCH_POLL_MS)
+        refreshNotification()
+    }
+
+    private fun stopWatch() {
+        watching = false
+        handler.removeCallbacks(watchPoll)
+        if (apReceiverRegistered) {
+            runCatching { unregisterReceiver(apReceiver) }
+            apReceiverRegistered = false
+        }
+    }
+
+    /** A drive ended (car off, hotspot gone, nothing found): release everything but keep waiting. */
+    private fun backToWatch() {
+        if (cleaningUp) return
+        cleaningUp = true
+        try {
+            releaseLinks()
+        } finally {
+            cleaningUp = false
+        }
+        stopping = false
+        wirelessLog.log("back to waiting for the hotspot and the head unit")
+        refreshNotification()
+        handler.removeCallbacks(watchPoll)
+        // A little later: if the hotspot is still on, wait for the head unit again; if it went, keep waiting for it.
+        handler.postDelayed(watchPoll, WATCH_RESUME_MS)
+    }
+
+    private fun refreshNotification() {
+        runCatching {
+            getSystemService(android.app.NotificationManager::class.java)
+                ?.notify(NOTIFICATION_ID, buildNotification(ConnectionStateHolder.snapshot))
+        }
+    }
+
+    /**
+     * Foreground without the microphone or location types, which Android refuses when started from the
+     * background (phone start-up, the car's Bluetooth, the hotspot coming on). False if even that is refused.
+     */
+    private fun startForegroundQuietly(): Boolean = try {
+        startForeground(NOTIFICATION_ID, buildNotification(ConnectionStateHolder.snapshot), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        fgTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "foreground start refused", e)
+        phoneLog.log("always ready: Android refused to run in the background (${e.javaClass.simpleName})")
+        stopWatch()
+        stopSelf()
+        false
     }
 
     private fun closeWireless(disconnect: Boolean) {
@@ -1032,6 +1189,15 @@ class UsbLinkForegroundService : Service() {
     }
 
     private fun cleanUp() {
+        stopWatch()
+        releaseLinks()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        fgTypes = 0
+        stopSelf()
+    }
+
+    /** Everything a drive holds: the session, the wireless search, Android Auto, the wake lock. */
+    private fun releaseLinks() {
         transportReconnectRunnable?.let { handler.removeCallbacks(it) }
         transportReconnectRunnable = null
         closeWireless(disconnect = true)
@@ -1048,8 +1214,6 @@ class UsbLinkForegroundService : Service() {
         adbProbe?.stop()
         adbProbe = null
         releaseWakeLock()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     private fun acquireWakeLock() {
@@ -1093,6 +1257,10 @@ class UsbLinkForegroundService : Service() {
         // Drivers see this on every drive, so plain words; the raw error stays in the logs.
         val carName = wirelessTarget?.name ?: snapshot.carName ?: ""
         val statusText = when {
+            watching && snapshot.link != CarLink.WIRELESS && snapshot.link != CarLink.CABLE ->
+                getString(R.string.fgs_waiting_hotspot)
+            snapshot.link == CarLink.WIRELESS && snapshot.wireless == WirelessPhase.SEARCHING && watching ->
+                getString(R.string.fgs_waiting_head_unit)
             snapshot.link == CarLink.WIRELESS && snapshot.wireless == WirelessPhase.RECONNECTING ->
                 getString(R.string.fgs_reconnecting_wireless, carName)
             snapshot.link == CarLink.WIRELESS && snapshot.phase == ConnectionPhase.STREAMING ->
@@ -1176,6 +1344,21 @@ class UsbLinkForegroundService : Service() {
         const val ACTION_CAR_APP = "dev.caraalink.service.action.CAR_APP"
         /** The phone's Reconnect button: start the hotspot / same Wi-Fi connection over right away. */
         const val ACTION_RECONNECT = "dev.caraalink.service.action.RECONNECT"
+
+        /** Always ready: wait in the background for the hotspot, then connect when the head unit joins it. */
+        const val ACTION_WATCH_HOTSPOT = "dev.caraalink.service.action.WATCH_HOTSPOT"
+        private const val WATCH_POLL_MS = 15_000L
+        private const val WATCH_RESUME_MS = 20_000L
+
+        /** Starts waiting (if the owner keeps "always ready" on); safe to call often. */
+        fun watchHotspot(context: Context) {
+            if (!AppSettings.autoHotspotWatch(context)) return
+            runCatching {
+                androidx.core.content.ContextCompat.startForegroundService(
+                    context, Intent(context, UsbLinkForegroundService::class.java).setAction(ACTION_WATCH_HOTSPOT),
+                )
+            }.onFailure { Log.w(TAG, "always ready: could not start", it) }
+        }
         const val EXTRA_CAR_APP = "car_app"
         const val CAR_APP_YOUTUBE = "youtube"
         const val CAR_APP_RADIO = "radio"

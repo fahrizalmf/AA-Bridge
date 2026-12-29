@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity() {
         // Over-the-air updates from this app's own GitHub repo (every Actions build is a Release): a quiet
         // look at most every 12 hours; Settings › Check for updates looks right away.
         if (savedInstanceState == null) dev.caraalink.update.UpdateChecker.checkIfDue(this)
+        // Always ready: from now on the head unit joining the phone's hotspot is enough to connect.
+        if (savedInstanceState == null) dev.caraalink.service.UsbLinkForegroundService.watchHotspot(this)
         maybeAutoStartOnAttach(intent, recreated = savedInstanceState != null)
         maybeAutoConnectWireless(recreated = savedInstanceState != null)
         maybeStartAaTls(intent)

@@ -218,7 +218,7 @@
     <string name="car_voice_unavailable">Pencarian suara tidak tersedia di HP ini (butuh aplikasi Google).</string>
     <string name="car_voice_cancel">Batal</string>
     <string name="car_yt_search_hint">Telusuri YouTube</string>
-    <string name="home_hotspot_turn_on_toast">Nyalakan hotspot. MFLink tersambung sendiri begitu hotspot menyala.</string>
+    <string name="home_hotspot_turn_on_toast">Nyalakan hotspot. MFLink tersambung sendiri begitu head unit masuk ke hotspot.</string>
     <string name="home_reconnect">Sambung ulang</string>
     <string name="home_reconnect_hint">Gambar macet atau tidak ada suara? Memulai ulang koneksi, tidak perlu menyentuh Wi-Fi mobil</string>
     <string name="lan_step_hotspot">Hotspot HP menyala</string>
@@ -384,7 +384,7 @@
     <string name="home_hotspot_ctl_hint">Izinkan “Ubah setelan sistem”: hotspot menyala sendiri, dan di-restart otomatis saat head unit macet, jadi tidak perlu lagi mematikan dan menyalakan Wi-Fi head unit</string>
     <string name="lan_step_hotspot_auto">Menyalakan hotspot…</string>
     <string name="pref_hotspot_follows_car">Hotspot mengikuti mobil</string>
-    <string name="pref_hotspot_follows_car_summary">Jika “Ubah setelan sistem” diizinkan: menyala saat menyambung, di-restart saat head unit tidak menjawab, mati saat mobil mati</string>
+    <string name="pref_hotspot_follows_car_summary">Hanya di HP yang mengizinkan aplikasi mengatur hotspot (banyak HP baru tidak): menyala saat menyambung, di-restart saat head unit tidak menjawab, mati saat mobil mati</string>
     <string name="home_basics_title">Izinkan notifikasi dan lokasi</string>
     <string name="home_basics_hint">Sekali ketuk: status koneksi, mode malam dan cuaca di mobil, pencarian suara, dan Bluetooth mobil</string>
     <string name="home_mode_media">Radio + YouTube</string>
@@ -411,4 +411,9 @@
     <string name="update_downloading">Mengunduh update…</string>
     <string name="update_download_failed">Gagal mengunduh update. Coba lagi.</string>
     <string name="update_channel">Update aplikasi</string>
+    <string name="hotspot_turn_on_waiting">Nyalakan hotspot HP. MFLink tersambung sendiri begitu head unit masuk ke hotspot.</string>
+    <string name="fgs_waiting_hotspot">Siap: tersambung sendiri saat hotspot HP menyala dan head unit masuk</string>
+    <string name="fgs_waiting_head_unit">Hotspot menyala: menunggu head unit masuk</string>
+    <string name="pref_auto_hotspot_watch">Selalu siap (sambung otomatis)</string>
+    <string name="pref_auto_hotspot_watch_summary">Selama hotspot HP menyala, MFLink menunggu di latar belakang dan langsung tersambung begitu head unit masuk. Menampilkan notifikasi kecil.</string>
 </resources>

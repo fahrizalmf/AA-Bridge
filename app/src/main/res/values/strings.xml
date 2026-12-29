@@ -225,7 +225,7 @@
     <string name="car_voice_unavailable">Voice search isn\'t available on this phone (needs the Google app).</string>
     <string name="car_voice_cancel">Cancel</string>
     <string name="car_yt_search_hint">Search YouTube</string>
-    <string name="home_hotspot_turn_on_toast">Turn on the hotspot. MFLink connects by itself once it is on.</string>
+    <string name="home_hotspot_turn_on_toast">Turn on the hotspot. MFLink connects by itself as soon as the head unit joins it.</string>
     <string name="home_reconnect">Reconnect</string>
     <string name="home_reconnect_hint">Frozen picture or no sound? Starts the connection over, no need to touch the car\'s Wi-Fi</string>
     <string name="lan_step_hotspot">Phone hotspot on</string>
@@ -394,7 +394,7 @@
     <string name="home_hotspot_ctl_hint">Allow “Modify system settings”: the hotspot turns on by itself, and restarts when the head unit is stuck, so no more switching the head unit\'s Wi-Fi off and on</string>
     <string name="lan_step_hotspot_auto">Turning the hotspot on…</string>
     <string name="pref_hotspot_follows_car">Hotspot follows the car</string>
-    <string name="pref_hotspot_follows_car_summary">With “Modify system settings” allowed: on when connecting, restarted when the head unit doesn\'t answer, off when the car goes off</string>
+    <string name="pref_hotspot_follows_car_summary">Only on phones that let apps switch the hotspot (many newer phones don\'t): on when connecting, restarted when the head unit doesn\'t answer, off when the car goes off</string>
     <string name="home_basics_title">Allow notifications and location</string>
     <string name="home_basics_hint">One tap: connection status, night mode and the weather on the car, voice search and the car\'s Bluetooth</string>
     <string name="home_mode_media">Radio + YouTube</string>
@@ -421,4 +421,9 @@
     <string name="update_downloading">Downloading the update…</string>
     <string name="update_download_failed">The update download failed. Try again.</string>
     <string name="update_channel">App updates</string>
+    <string name="hotspot_turn_on_waiting">Turn on the phone\'s hotspot. MFLink connects by itself as soon as the head unit joins it.</string>
+    <string name="fgs_waiting_hotspot">Ready: connects when the phone\'s hotspot is on and the head unit joins</string>
+    <string name="fgs_waiting_head_unit">Hotspot on: waiting for the head unit to join</string>
+    <string name="pref_auto_hotspot_watch">Always ready (connect by itself)</string>
+    <string name="pref_auto_hotspot_watch_summary">While the phone\'s hotspot is on, MFLink waits in the background and connects the moment the head unit joins. Keeps a small notification.</string>
 </resources>

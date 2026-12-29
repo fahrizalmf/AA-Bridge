@@ -189,7 +189,10 @@ fun connectViaHotspot(context: Context, askedForControl: Boolean = false) {
         return
     }
     // Android 11+ without that permission yet: ask once, explaining why; "Not now" carries on by hand.
-    if (!askedForControl && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && AppSettings.hotspotFollowsCar(context)) {
+    // Not on a phone that already refused hotspot switching (error 14): there MFLink just waits for the hotspot.
+    if (!askedForControl && dev.caraalink.wireless.HotspotControl.worthAsking(context) &&
+        !Settings.System.canWrite(context) && AppSettings.hotspotFollowsCar(context)
+    ) {
         android.app.AlertDialog.Builder(context)
             .setTitle(R.string.home_hotspot_ctl_title)
             .setMessage(R.string.hotspot_ctl_ask)
@@ -557,7 +560,8 @@ private fun PermissionTiles() {
             basicsOk = basicsGranted(context)
             bluetoothOk = dev.caraalink.wireless.CarBluetooth.hasPermission(context) || !AppSettings.startWithCarBluetooth(context)
             hotspotCtlOk = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
-                dev.caraalink.wireless.HotspotControl.canControl(context) || !AppSettings.hotspotFollowsCar(context)
+                dev.caraalink.wireless.HotspotControl.canControl(context) || !AppSettings.hotspotFollowsCar(context) ||
+                dev.caraalink.wireless.HotspotControl.refused(context)
             micOk = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             nowPlayingOk = !dev.caraalink.BuildConfig.TOUCH_CONTROL || dev.caraalink.media.PhoneMedia.hasSessionAccess(context)
         }

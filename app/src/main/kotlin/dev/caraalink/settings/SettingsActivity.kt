@@ -44,6 +44,15 @@ class SettingsActivity : AppCompatActivity() {
                 activity?.recreate()
                 return@OnSharedPreferenceChangeListener
             }
+            if (key == "auto_hotspot_watch") {
+                val ctx = context ?: return@OnSharedPreferenceChangeListener
+                if (AppSettings.autoHotspotWatch(ctx)) dev.caraalink.service.UsbLinkForegroundService.watchHotspot(ctx)
+                else runCatching {
+                    ctx.startService(android.content.Intent(ctx, dev.caraalink.service.UsbLinkForegroundService::class.java)
+                        .setAction(dev.caraalink.service.UsbLinkForegroundService.ACTION_WATCH_HOTSPOT))
+                }
+                return@OnSharedPreferenceChangeListener
+            }
             if (key in videoSettingKeys) {
                 updateDpiSummary()
                 val reconnect = dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged

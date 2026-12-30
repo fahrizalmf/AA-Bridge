@@ -318,6 +318,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             }
             if (state == HomeState.NOT_FOUND) {
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
+                // Why the hotspot connection didn't come up, and whether the head unit's Wi-Fi needs switching.
+                connection.lanVerdict?.let { Spacer(Modifier.height(14.dp)); LanVerdictCard(it) }
             }
             Spacer(Modifier.height(20.dp))
             val cable = carConnected && connection.link == CarLink.CABLE
@@ -428,6 +430,7 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
         HomeState.SEARCHING, HomeState.CONNECTING -> {
             if (connection.lanStep != null) {
                 LanChecklist(connection)
+                connection.lanVerdict?.let { Spacer(Modifier.height(10.dp)); LanVerdictCard(it) }
                 Spacer(Modifier.height(10.dp))
                 GlowButton(stringResource(R.string.home_reconnect), { reconnect(context) })
                 Spacer(Modifier.height(4.dp))
@@ -612,6 +615,47 @@ private fun PermissionTiles() {
  * Hotspot / same Wi-Fi, step by step: is the phone's network up, has the head unit joined it, is it
  * connecting. Each step says what to do when it's the one holding things up.
  */
+/**
+ * "Why isn't it connected?" in plain words: what the search saw, what to do, and -- the question that keeps
+ * coming up -- whether switching the head unit's Wi-Fi off and on is needed.
+ */
+@Composable
+private fun LanVerdictCard(verdict: dev.caraalink.wireless.HotspotVerdict) {
+    if (verdict == dev.caraalink.wireless.HotspotVerdict.LOOKING) return
+    val (title, todo) = when (verdict) {
+        dev.caraalink.wireless.HotspotVerdict.HOTSPOT_OFF -> R.string.lan_verdict_hotspot_off to R.string.lan_verdict_hotspot_off_do
+        dev.caraalink.wireless.HotspotVerdict.NOT_ON_HOTSPOT -> R.string.lan_verdict_not_on_hotspot to R.string.lan_verdict_not_on_hotspot_do
+        dev.caraalink.wireless.HotspotVerdict.LINK_APP_CLOSED -> R.string.lan_verdict_link_closed to R.string.lan_verdict_link_closed_do
+        dev.caraalink.wireless.HotspotVerdict.HELLO_IGNORED -> R.string.lan_verdict_ignored to R.string.lan_verdict_ignored_do
+        dev.caraalink.wireless.HotspotVerdict.HELLO_IGNORED_LONG -> R.string.lan_verdict_stuck to R.string.lan_verdict_stuck_do
+        dev.caraalink.wireless.HotspotVerdict.NO_CONNECT_BACK -> R.string.lan_verdict_no_callback to R.string.lan_verdict_no_callback_do
+        dev.caraalink.wireless.HotspotVerdict.DROPPED_EARLY -> R.string.lan_verdict_dropped to R.string.lan_verdict_dropped_do
+        dev.caraalink.wireless.HotspotVerdict.LOOKING -> return
+    }
+    val toggle = when (verdict.toggleWifi) {
+        dev.caraalink.wireless.HotspotVerdict.Toggle.NO -> R.string.lan_toggle_no
+        dev.caraalink.wireless.HotspotVerdict.Toggle.TRY_FIRST -> R.string.lan_toggle_try
+        dev.caraalink.wireless.HotspotVerdict.Toggle.YES -> R.string.lan_toggle_yes
+    }
+    val toggleColor = if (verdict.toggleWifi == dev.caraalink.wireless.HotspotVerdict.Toggle.YES) Dash.Amber else Dash.Muted
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Dash.Tile)
+            .border(1.dp, Dash.TileBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Text(stringResource(R.string.lan_verdict_heading), color = Dash.Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(title), color = Dash.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(todo), color = Dash.Text, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(toggle), color = toggleColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 private fun LanChecklist(connection: ConnectionSnapshot) {
     val context = LocalContext.current

@@ -418,4 +418,22 @@
     <string name="pref_auto_hotspot_watch_summary">Mati: MFLink mencari head unit hanya saat aplikasi dibuka (tidak memakan baterai saat hotspot dipakai untuk perangkat lain). Nyala: juga menunggu di latar belakang setiap hotspot menyala, memakai sedikit baterai.</string>
     <string name="lan_step_car_not_ready">Head unit ditemukan (%1$s), tapi layar sambung HP-nya tertutup. Di head unit, buka EasyConnection / CarbitLink: MFLink tersambung dalam beberapa detik, tanpa perlu mematikan-nyalakan Wi-Fi.</string>
     <string name="car_tile_netflix">Netflix</string>
+    <string name="lan_verdict_heading">Kenapa belum tersambung</string>
+    <string name="lan_verdict_hotspot_off">Hotspot HP mati</string>
+    <string name="lan_verdict_hotspot_off_do">Nyalakan hotspot; head unit akan masuk sendiri.</string>
+    <string name="lan_verdict_not_on_hotspot">Head unit belum masuk ke hotspot</string>
+    <string name="lan_verdict_not_on_hotspot_do">Tidak ada yang menjawab di hotspot HP. Di head unit, pastikan Wi-Fi menyala dan tersambung ke hotspot HP ini.</string>
+    <string name="lan_verdict_link_closed">Head unit ada di hotspot, tapi sambungan HP-nya tidak aktif</string>
+    <string name="lan_verdict_link_closed_do">Di head unit, buka EasyConnection / CarbitLink.</string>
+    <string name="lan_verdict_ignored">Head unit ada, tapi mengabaikan HP</string>
+    <string name="lan_verdict_ignored_do">Layar EasyConnection-nya tertutup, atau masih memegang sambungan lama. Buka EasyConnection / CarbitLink di head unit; MFLink terus mencoba.</string>
+    <string name="lan_verdict_stuck">Sambungan HP di head unit macet</string>
+    <string name="lan_verdict_stuck_do">Sudah cukup lama head unit mengabaikan semua percobaan. Matikan lalu nyalakan Wi-Fi head unit (atau matikan-nyalakan mobil); MFLink tersambung begitu head unit masuk lagi.</string>
+    <string name="lan_verdict_no_callback">Head unit menjawab, tapi tidak menyambung balik</string>
+    <string name="lan_verdict_no_callback_do">Matikan lalu nyalakan Wi-Fi head unit supaya ia memulai sambungan baru.</string>
+    <string name="lan_verdict_dropped">Sempat tersambung, lalu putus sebelum gambar tampil</string>
+    <string name="lan_verdict_dropped_do">Tekan Connect lagi.</string>
+    <string name="lan_toggle_no">Matikan-nyalakan Wi-Fi head unit: tidak perlu</string>
+    <string name="lan_toggle_try">Matikan-nyalakan Wi-Fi head unit: hanya jika membuka EasyConnection tidak membantu</string>
+    <string name="lan_toggle_yes">Matikan-nyalakan Wi-Fi head unit: YA, lakukan sekarang</string>
 </resources>

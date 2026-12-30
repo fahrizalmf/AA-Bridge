@@ -428,4 +428,22 @@
     <string name="pref_auto_hotspot_watch_summary">Off: MFLink looks for the head unit only while the app is open (no battery used when the hotspot is on for something else). On: it also waits in the background whenever the hotspot is on, which uses some battery.</string>
     <string name="lan_step_car_not_ready">Head unit found (%1$s), but its phone-link screen is closed. On the head unit, open EasyConnection / CarbitLink: MFLink connects within a few seconds, no need to switch Wi-Fi off and on.</string>
     <string name="car_tile_netflix">Netflix</string>
+    <string name="lan_verdict_heading">Why it isn\'t connected yet</string>
+    <string name="lan_verdict_hotspot_off">The phone\'s hotspot is off</string>
+    <string name="lan_verdict_hotspot_off_do">Turn on the hotspot; the head unit joins it by itself.</string>
+    <string name="lan_verdict_not_on_hotspot">The head unit isn\'t on the hotspot</string>
+    <string name="lan_verdict_not_on_hotspot_do">Nothing on the phone\'s hotspot answers. On the head unit, check that Wi-Fi is on and connected to this phone\'s hotspot.</string>
+    <string name="lan_verdict_link_closed">The head unit is on the hotspot, but its phone link isn\'t running</string>
+    <string name="lan_verdict_link_closed_do">On the head unit, open EasyConnection / CarbitLink.</string>
+    <string name="lan_verdict_ignored">The head unit is there, but ignores the phone</string>
+    <string name="lan_verdict_ignored_do">Its EasyConnection screen is closed, or it still holds an old link. Open EasyConnection / CarbitLink on the head unit; MFLink keeps trying.</string>
+    <string name="lan_verdict_stuck">The head unit\'s phone link is stuck</string>
+    <string name="lan_verdict_stuck_do">It has ignored every attempt for a while. Switch the head unit\'s Wi-Fi off and on (or turn the car off and on); MFLink connects when it joins again.</string>
+    <string name="lan_verdict_no_callback">The head unit answers, but doesn\'t connect back</string>
+    <string name="lan_verdict_no_callback_do">Switch the head unit\'s Wi-Fi off and on so it starts a new link.</string>
+    <string name="lan_verdict_dropped">Connected, then dropped before the picture</string>
+    <string name="lan_verdict_dropped_do">Tap Connect again.</string>
+    <string name="lan_toggle_no">Switch the head unit\'s Wi-Fi off and on: not needed</string>
+    <string name="lan_toggle_try">Switch the head unit\'s Wi-Fi off and on: only if opening EasyConnection doesn\'t help</string>
+    <string name="lan_toggle_yes">Switch the head unit\'s Wi-Fi off and on: YES, do it now</string>
 </resources>

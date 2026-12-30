@@ -60,6 +60,8 @@ data class ConnectionSnapshot(
     /** Hotspot / same Wi-Fi only: how far the connection got, and the head unit's address once found. */
     val lanStep: LanStep? = null,
     val lanHost: String? = null,
+    /** Hotspot way: why it hasn't connected yet, and whether the head unit's Wi-Fi needs switching off and on. */
+    val lanVerdict: dev.caraalink.wireless.HotspotVerdict? = null,
 )
 
 /**

@@ -529,6 +529,9 @@ class UsbLinkForegroundService : Service() {
         }
         // A fresh Connect starts on the car Home, not in a video from an earlier connection.
         dev.caraalink.video.CarYouTubeResume.clear()
+        diag = if (mode == AppSettings.LanMode.HOTSPOT) dev.caraalink.wireless.HotspotDiagnosis { android.os.SystemClock.elapsedRealtime() } else null
+        lastVerdict = null
+        ConnectionStateHolder.update { it.copy(lanVerdict = null) }
         wirelessLog.log("start $mode: waiting for the head unit")
         stopping = false
         acquireWakeLock()
@@ -601,6 +604,7 @@ class UsbLinkForegroundService : Service() {
         hotspotFinder = HotspotFinder(this, wirelessLog, sameWifi, AppSettings.lastHeadUnitHost(this, lanMode), onDeviceSeen = { host ->
             lanDevice = host
             if (carHost == null && isHotspot) ConnectionStateHolder.update { it.copy(lanStep = LanStep.DEVICE_ON_NETWORK, lanHost = host) }
+            handler.post { diag?.device(host); diagnose() }
         }) { host, local ->
             if (wirelessTarget?.address != HOTSPOT_ADDRESS) return@HotspotFinder
             SocketTransport.hotspotPeer = host
@@ -618,6 +622,8 @@ class UsbLinkForegroundService : Service() {
         if (carHost?.first == remote) return
         wirelessLog.log("head unit $remote came by itself -- no search needed")
         carIgnoredHello = null
+        diag?.connected()
+        diagnose()
         hotspotFinder?.stop()
         hotspotFinder = null
         carHost = remote to runCatching { local?.let { InetAddress.getByName(it) } }.getOrNull()
@@ -686,6 +692,9 @@ class UsbLinkForegroundService : Service() {
 
         override fun onCarReachable(host: String, local: InetAddress?) {
             carHost = host to local
+            diag?.port(host)
+            local?.hostAddress?.let { diag?.ourAddress = it }
+            diagnose()
             if (isHotspot) ConnectionStateHolder.update { it.copy(lanStep = LanStep.CAR_FOUND, lanHost = host) }
             if (ConnectionStateHolder.snapshot.wireless == WirelessPhase.SEARCHING) {
                 ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.CONNECTING) }
@@ -748,7 +757,9 @@ class UsbLinkForegroundService : Service() {
                 val answered = CarHello.send(host, bind, pkg, attempts = if (reconnectUntil > 0L) 3 else 10)
                 val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
                 while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
-                if (SocketTransport.accepted > before) {
+                val connectBack = SocketTransport.accepted > before
+                handler.post { diag?.hello(answered, connectBack); diagnose() }
+                if (connectBack) {
                     wirelessLog.log("hello answered: $label (reply=$answered)")
                     AppSettings.setHelloFirst(this, label)
                     return@Thread
@@ -807,6 +818,10 @@ class UsbLinkForegroundService : Service() {
         reconnectUntil = 0L
         connectFailures = 0
         wirelessStreamed = true
+        diag?.let { wirelessLog.log("DIAGNOSIS: connected | ${it.summary()}") }
+        diag = null
+        lastVerdict = null
+        ConnectionStateHolder.update { it.copy(lanVerdict = null) }
         // Back after a drop (the call ended): the presence check stops.
         wirelessStreamedAgain = true
         presenceHost = null
@@ -831,6 +846,10 @@ class UsbLinkForegroundService : Service() {
         // the background. The next drive starts fresh from the app's Connect button.
         // Also when it had only just answered (no picture yet): a link that breaks is not retried in the background.
         if (isHotspot && (wirelessStreamed || wirelessCarSeen)) {
+            if (!wirelessStreamed) {
+                diag?.dropped()
+                diagnose()
+            }
             val host = carHost?.first ?: SocketTransport.hotspotPeer
             val gone = reason.startsWith("head unit gone") || reason.startsWith("phone's Wi-Fi") ||
                 android.os.SystemClock.elapsedRealtime() - carOffAt < CAR_OFF_GRACE_MS
@@ -966,6 +985,25 @@ class UsbLinkForegroundService : Service() {
     private var lanDevice: String? = null
     /** The head unit's link port answered but it ignored the hello (its phone-link screen is closed). */
     private var carIgnoredHello: String? = null
+
+    /** What this hotspot search has seen, for the plain-words "why not connected yet" (log + phone Home). */
+    private var diag: dev.caraalink.wireless.HotspotDiagnosis? = null
+    private var lastVerdict: dev.caraalink.wireless.HotspotVerdict? = null
+
+    /** Re-reads the verdict; a change goes to the log as a DIAGNOSIS line and to the phone's Home. */
+    private fun diagnose() {
+        val d = diag ?: return
+        val v = d.verdict()
+        if (v == lastVerdict) return
+        lastVerdict = v
+        val toggle = when (v.toggleWifi) {
+            dev.caraalink.wireless.HotspotVerdict.Toggle.NO -> "not needed"
+            dev.caraalink.wireless.HotspotVerdict.Toggle.TRY_FIRST -> "only if opening EasyConnection doesn't help"
+            dev.caraalink.wireless.HotspotVerdict.Toggle.YES -> "YES"
+        }
+        wirelessLog.log("DIAGNOSIS: ${v.log} | switch head unit Wi-Fi off/on: $toggle | ${d.summary()}")
+        ConnectionStateHolder.update { it.copy(lanVerdict = v) }
+    }
     /** The hotspot/Wi-Fi was up at some point of this search (so it going away means the drive is over). */
     private var lanSeen = false
 
@@ -975,6 +1013,11 @@ class UsbLinkForegroundService : Service() {
             if (stopping || !isHotspot || wirelessTarget == null) return
             val up = HotspotFinder.networkUp(this@UsbLinkForegroundService, lanMode == AppSettings.LanMode.SAME_WIFI)
             if (up) lanSeen = true
+            diag?.let { d ->
+                d.hotspotOn = up
+                SocketTransport.hotspotLocal?.let { d.ourAddress = it }
+                diagnose()
+            }
             maybeKickHotspot(up)
             if (carHost == null) {
                 if (!up) lanDevice = null
@@ -1089,6 +1132,15 @@ class UsbLinkForegroundService : Service() {
 
     private fun endWireless(phase: WirelessPhase) {
         wirelessLog.log("wireless ended: $phase")
+        diag?.let { d ->
+            if (phase == WirelessPhase.NOT_FOUND || phase == WirelessPhase.FAILED) {
+                val v = d.verdict()
+                wirelessLog.log("DIAGNOSIS (final, not connected): ${v.log} | switch head unit Wi-Fi off/on: ${v.toggleWifi} | ${d.summary()}")
+                // Stays on the phone's Home after the search, next to "not found".
+                ConnectionStateHolder.update { it.copy(lanVerdict = v) }
+            }
+            diag = null
+        }
         ConnectionStateHolder.update { it.copy(wireless = phase) }
         if (watching && AppSettings.autoHotspotWatch(this)) {
             backToWatch()

@@ -202,7 +202,7 @@ fun connectViaHotspot(context: Context, askedForControl: Boolean = false) {
         return
     }
     startHotspot(context, AppSettings.LanMode.HOTSPOT)
-    if (!dev.caraalink.wireless.HotspotFinder.hasLocalNetwork(false)) {
+    if (!dev.caraalink.wireless.HotspotFinder.networkUp(context, false)) {
         Toast.makeText(context, R.string.home_hotspot_turn_on_toast, Toast.LENGTH_LONG).show()
         openHotspotSettings(context)
     }
@@ -641,12 +641,15 @@ private fun LanChecklist(connection: ConnectionSnapshot) {
             onAction = { openHotspotSettings(context) },
         )
         ChecklistRow(
-            2, done = step == LanStep.CAR_FOUND, active = step == LanStep.WAITING_FOR_CAR || step == LanStep.DEVICE_ON_NETWORK,
+            2, done = step == LanStep.CAR_FOUND,
+            active = step == LanStep.WAITING_FOR_CAR || step == LanStep.DEVICE_ON_NETWORK || step == LanStep.CAR_NOT_READY,
             title = stringResource(R.string.lan_step_car),
             hint = when (step) {
                 LanStep.WAITING_FOR_CAR -> stringResource(if (sameWifi) R.string.lan_step_car_wifi_hint else R.string.lan_step_car_hint)
                 // Something is on the hotspot but not answering: most often the head unit with its phone-link app closed.
                 LanStep.DEVICE_ON_NETWORK -> stringResource(R.string.lan_step_device_hint, connection.lanHost ?: "")
+                // Found, but its phone-link screen is closed: open EasyConnection on the head unit (no Wi-Fi toggling).
+                LanStep.CAR_NOT_READY -> stringResource(R.string.lan_step_car_not_ready, connection.lanHost ?: "")
                 else -> connection.lanHost?.let { stringResource(R.string.lan_step_car_found, it) }
             },
         )

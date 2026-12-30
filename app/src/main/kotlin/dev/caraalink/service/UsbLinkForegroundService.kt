@@ -538,6 +538,7 @@ class UsbLinkForegroundService : Service() {
         wirelessTarget = target
         wirelessStreamed = false
         wirelessCarSeen = false
+        carIgnoredHello = null
         searchFromCarBt = fromCarBluetooth
         ConnectionStateHolder.update {
             it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
@@ -613,6 +614,7 @@ class UsbLinkForegroundService : Service() {
         if (stopping || !isHotspot) return
         if (carHost?.first == remote) return
         wirelessLog.log("head unit $remote came by itself -- no search needed")
+        carIgnoredHello = null
         hotspotFinder?.stop()
         hotspotFinder = null
         carHost = remote to runCatching { local?.let { InetAddress.getByName(it) } }.getOrNull()
@@ -757,6 +759,14 @@ class UsbLinkForegroundService : Service() {
         if (isHotspot) {
             // Keep looking until the search or reconnect timeout (armed when it started) runs out.
             val now = android.os.SystemClock.elapsedRealtime()
+            // Its link port answered, yet no connect-back: the head unit's phone-link screen is closed. Tell the
+            // owner exactly that (open EasyConnection on the head unit) while the hellos keep going.
+            carHost?.first?.let { ignored ->
+                if (!wirelessStreamed) {
+                    carIgnoredHello = ignored
+                    ConnectionStateHolder.update { it.copy(lanStep = LanStep.CAR_NOT_READY, lanHost = ignored) }
+                }
+            }
             carHost = null
             if (wirelessStreamed) {
                 if (reconnectUntil == 0L) armLanReconnect()
@@ -867,6 +877,8 @@ class UsbLinkForegroundService : Service() {
     private var lanMissing = 0
     /** A device seen on the hotspot that isn't answering as a head unit yet (for the checklist). */
     private var lanDevice: String? = null
+    /** The head unit's link port answered but it ignored the hello (its phone-link screen is closed). */
+    private var carIgnoredHello: String? = null
     /** The hotspot/Wi-Fi was up at some point of this search (so it going away means the drive is over). */
     private var lanSeen = false
 
@@ -874,17 +886,19 @@ class UsbLinkForegroundService : Service() {
     private val lanStepPoll = object : Runnable {
         override fun run() {
             if (stopping || !isHotspot || wirelessTarget == null) return
-            val up = HotspotFinder.hasLocalNetwork(lanMode == AppSettings.LanMode.SAME_WIFI)
+            val up = HotspotFinder.networkUp(this@UsbLinkForegroundService, lanMode == AppSettings.LanMode.SAME_WIFI)
             if (up) lanSeen = true
             maybeKickHotspot(up)
             if (carHost == null) {
                 if (!up) lanDevice = null
                 val step = when {
                     !up -> LanStep.NO_NETWORK
+                    carIgnoredHello != null -> LanStep.CAR_NOT_READY
                     lanDevice != null -> LanStep.DEVICE_ON_NETWORK
                     else -> LanStep.WAITING_FOR_CAR
                 }
-                if (ConnectionStateHolder.snapshot.lanStep != step) ConnectionStateHolder.update { it.copy(lanStep = step, lanHost = lanDevice) }
+                val shown = if (step == LanStep.CAR_NOT_READY) carIgnoredHello else lanDevice
+                if (ConnectionStateHolder.snapshot.lanStep != step) ConnectionStateHolder.update { it.copy(lanStep = step, lanHost = shown) }
             }
             handler.postDelayed(this, 2_000)
         }
@@ -975,7 +989,7 @@ class UsbLinkForegroundService : Service() {
     private val lanWatch = object : Runnable {
         override fun run() {
             if (stopping || !isHotspot) return
-            if (HotspotFinder.hasLocalNetwork(lanMode == AppSettings.LanMode.SAME_WIFI)) {
+            if (HotspotFinder.networkUp(this@UsbLinkForegroundService, lanMode == AppSettings.LanMode.SAME_WIFI)) {
                 lanMissing = 0
             } else if (lanSeen && ++lanMissing >= 2 && carHost == null) {
                 wirelessLog.log("no ${if (lanMode == AppSettings.LanMode.SAME_WIFI) "Wi-Fi" else "hotspot"} for 2 minutes -- stopping the search")
@@ -1003,7 +1017,7 @@ class UsbLinkForegroundService : Service() {
     private var apReceiverRegistered = false
 
     /** The phone's hotspot itself (ap0, swlan0, ...), not an ordinary Wi-Fi connection. */
-    private fun hotspotIsOn(): Boolean = HotspotFinder.hotspotOn()
+    private fun hotspotIsOn(): Boolean = HotspotFinder.hotspotOn(this)
 
     /** Android says the hotspot went on or off (not a public broadcast, but every phone sends it). */
     private val apReceiver = object : android.content.BroadcastReceiver() {

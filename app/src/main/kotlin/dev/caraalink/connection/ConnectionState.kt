@@ -35,6 +35,11 @@ enum class LanStep {
     DEVICE_ON_NETWORK,
     /** The head unit answered; saying hello / waiting for it to connect back. */
     CAR_FOUND,
+    /**
+     * The head unit's link port answers but it ignores the hello: its phone-link screen (EasyConnection /
+     * CarbitLink) isn't open on the head unit. Opening that screen connects; MFLink keeps saying hello.
+     */
+    CAR_NOT_READY,
 }
 
 data class ConnectionSnapshot(

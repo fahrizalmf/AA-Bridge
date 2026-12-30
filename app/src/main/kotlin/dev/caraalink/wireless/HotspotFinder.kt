@@ -122,7 +122,13 @@ class HotspotFinder(
             .mapNotNull { r -> (r.gateway as? Inet4Address)?.hostAddress?.takeIf { it != "0.0.0.0" } }
     }.getOrDefault(emptyList())
 
-    private fun candidates(): List<Pair<String, Inet4Address>> = localAddresses(sameWifi)
+    /** The interface list, or -- when it hides the hotspot -- our address on the way to the remembered head unit. */
+    private fun candidates(): List<Pair<String, Inet4Address>> {
+        val listed = localAddresses(sameWifi)
+        if (listed.isNotEmpty()) return listed
+        val viaRoute = preferredHost?.let { routeLocal(it) } ?: return listed
+        return listOf("hotspot (route)" to viaRoute)
+    }
 
     companion object {
         private const val MAX_DIAGNOSED = 4
@@ -133,8 +139,40 @@ class HotspotFinder(
         /** True while the phone has a hotspot (or, same-Wi-Fi mode, a Wi-Fi) address the head unit could reach. */
         fun hasLocalNetwork(sameWifi: Boolean): Boolean = localAddresses(sameWifi).isNotEmpty()
 
+        /**
+         * Hotspot (or same Wi-Fi) up, also on phones that hide the hotspot interface from apps (seen on a
+         * Samsung with Android 17: the head unit answered on the hotspot while the phone listed no hotspot
+         * address). Falls back to Android's own hotspot state.
+         */
+        fun networkUp(context: android.content.Context, sameWifi: Boolean): Boolean =
+            hasLocalNetwork(sameWifi) || (!sameWifi && apEnabled(context) == true)
+
         /** The phone's own hotspot is on (ap0, swlan0, ...), as opposed to an ordinary Wi-Fi connection. */
         fun hotspotOn(): Boolean = localAddresses(false).any { (name, _) -> HotspotNet.isLikelyHotspot(name) }
+
+        fun hotspotOn(context: android.content.Context): Boolean = hotspotOn() || apEnabled(context) == true
+
+        /** Android's last "hotspot on/off" broadcast (sticky, no permission needed): true on, false off, null unknown. */
+        fun apEnabled(context: android.content.Context): Boolean? = runCatching {
+            val i = context.registerReceiver(null, android.content.IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED"))
+                ?: return@runCatching null
+            when (i.getIntExtra("wifi_state", -1)) {
+                13, 12 -> true // enabled, enabling
+                11, 10, 14 -> false // disabled, disabling, failed
+                else -> null
+            }
+        }.getOrNull()
+
+        /**
+         * The phone's own address on the way to [host], from the routing table (nothing is sent): our hotspot
+         * address when the interface list hides it.
+         */
+        fun routeLocal(host: String): Inet4Address? = runCatching {
+            java.net.DatagramSocket().use { s ->
+                s.connect(InetAddress.getByName(host), CarHello.PORT)
+                (s.localAddress as? Inet4Address)?.takeIf { !it.isAnyLocalAddress && HotspotNet.isHotspotCandidate("route", it.hostAddress ?: "") }
+            }
+        }.getOrNull()
 
         fun localAddresses(sameWifi: Boolean): List<Pair<String, Inet4Address>> = runCatching {
             NetworkInterface.getNetworkInterfaces().toList()

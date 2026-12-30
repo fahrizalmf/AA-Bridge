@@ -10,6 +10,13 @@ import java.nio.ByteOrder
 /** CarbitLink's ECP_PXC_MDNS_RESPOND on port 10930: tells the car to connect back to the phone. */
 object CarHello {
     const val PORT = 10930
+
+    /**
+     * Ports a head unit may take the hello on. 10930 is the documented default, but the head unit says its
+     * real one in its `_EasyConn._tcp` mDNS record, and some use 10931 (seen by the harimayco/AA-Bridge fork):
+     * a hello sent to the wrong port connects and then gets no answer -- exactly like a head unit ignoring us.
+     */
+    val HELLO_PORTS = listOf(PORT, 10931)
     const val REQUEST = 0x70000010
     const val ANSWER = 0x70000011
     const val CARBITLINK_PACKAGE = "net.easyconn.carman.wws"

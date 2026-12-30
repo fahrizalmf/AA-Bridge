@@ -29,7 +29,8 @@ class HotspotFinder(
     private val preferredHost: String? = null,
     /** A device on the hotspot that doesn't answer on the hello port (yet). Main thread. */
     private val onDeviceSeen: (host: String) -> Unit = {},
-    private val onFound: (host: String, local: InetAddress?) -> Unit,
+    /** The head unit, and the port it takes the hello on (from its mDNS record, or whichever answered). */
+    private val onFound: (host: String, local: InetAddress?, port: Int) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var running = false
@@ -49,12 +50,12 @@ class HotspotFinder(
         stopNsd()
     }
 
-    private fun report(host: String, local: InetAddress?, how: String) = main.post {
+    private fun report(host: String, local: InetAddress?, how: String, port: Int = CarHello.PORT) = main.post {
         if (!running || reported) return@post
         reported = true
-        logger.log("hotspot: head unit found at $host by $how (our address ${local?.hostAddress})")
+        logger.log("hotspot: head unit found at $host:$port by $how (our address ${local?.hostAddress})")
         stop()
-        onFound(host, local)
+        onFound(host, local, port)
     }
 
     private fun probeLoop() {
@@ -68,8 +69,9 @@ class HotspotFinder(
             for (host in quickHosts()) {
                 if (!running || reported) return
                 val local = locals.firstOrNull { CarProbe.sameSubnet(it.second, runCatching { InetAddress.getByName(host) }.getOrNull()) }?.second
-                if (CarProbe.openPorts(host, listOf(CarHello.PORT), local, QUICK_TIMEOUT_MS).isNotEmpty()) {
-                    report(host, local, if (host == preferredHost) "remembered address" else "gateway")
+                val open = CarProbe.openPorts(host, CarHello.HELLO_PORTS, local, QUICK_TIMEOUT_MS)
+                if (open.isNotEmpty()) {
+                    report(host, local, if (host == preferredHost) "remembered address" else "gateway", open.first())
                     return
                 }
             }
@@ -88,6 +90,14 @@ class HotspotFinder(
                 result.open?.let {
                     report(it, local, "probe on $iface")
                     return
+                }
+                // Some head units take the hello on 10931 instead: look there on the devices that are present.
+                for (host in result.alive) {
+                    if (!running || reported) return
+                    if (CarProbe.openPorts(host, listOf(10931), local, QUICK_TIMEOUT_MS).isNotEmpty()) {
+                        report(host, local, "probe on $iface (port 10931)", 10931)
+                        return
+                    }
                 }
                 // Devices that refuse the hello port are on the hotspot but not answering as a head unit yet.
                 // Only on the hotspot itself, and a few: a home Wi-Fi can have dozens of devices.
@@ -201,7 +211,10 @@ class HotspotFinder(
                     override fun onServiceResolved(s: NsdServiceInfo) {
                         val host = (s.host as? Inet4Address)?.hostAddress ?: return
                         val local = candidates().firstOrNull { CarProbe.sameSubnet(it.second, s.host) }?.second
-                        report(host, local, "mDNS")
+                        // The port in its record is where it takes the hello -- not always 10930.
+                        val port = s.port.takeIf { it in 1..65535 } ?: CarHello.PORT
+                        logger.log("hotspot: mDNS '${s.serviceName}' at $host:$port")
+                        report(host, local, "mDNS", port)
                     }
                 })
             }

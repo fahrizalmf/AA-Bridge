@@ -3,7 +3,7 @@ package dev.caraalink.wireless
 /** Which of the phone's network interfaces can be its Wi-Fi hotspot (pure, so it is unit-tested). */
 object HotspotNet {
     /** Logged for a device that is on the hotspot but silent on the hello port. */
-    val DIAGNOSTIC_PORTS = listOf(10920, 10921, 10922, 10930, 5555, 8080, 7000)
+    val DIAGNOSTIC_PORTS = listOf(10920, 10921, 10922, 10930, 10931, 5555, 8080, 7000)
 
     /** Interfaces that can't be the hotspot: mobile data, VPNs, Wi-Fi Direct (handled elsewhere). */
     private val EXCLUDED = listOf("rmnet", "ccmni", "v4-", "tun", "ppp", "dummy", "ifb", "radio", "p2p", "lo", "seth", "clat", "ipsec", "epdg")

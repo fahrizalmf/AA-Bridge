@@ -605,8 +605,9 @@ class UsbLinkForegroundService : Service() {
             lanDevice = host
             if (carHost == null && isHotspot) ConnectionStateHolder.update { it.copy(lanStep = LanStep.DEVICE_ON_NETWORK, lanHost = host) }
             handler.post { diag?.device(host); diagnose() }
-        }) { host, local ->
+        }) { host, local, port ->
             if (wirelessTarget?.address != HOTSPOT_ADDRESS) return@HotspotFinder
+            carHelloPort = port
             SocketTransport.hotspotPeer = host
             SocketTransport.hotspotLocal = local?.hostAddress
             wirelessListener.onCarReachable(host, local)
@@ -692,7 +693,7 @@ class UsbLinkForegroundService : Service() {
 
         override fun onCarReachable(host: String, local: InetAddress?) {
             carHost = host to local
-            diag?.port(host)
+            diag?.port("$host:$carHelloPort")
             local?.hostAddress?.let { diag?.ourAddress = it }
             diagnose()
             if (isHotspot) ConnectionStateHolder.update { it.copy(lanStep = LanStep.CAR_FOUND, lanHost = host) }
@@ -748,23 +749,31 @@ class UsbLinkForegroundService : Service() {
             val before = SocketTransport.accepted
             val hellos = listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)
                 .sortedBy { (label, _) -> if (label == AppSettings.helloFirst(this)) 0 else 1 }
-            for ((label, pkg) in hellos) {
+            // The port the head unit named (mDNS) or answered on first, then the other known hello port if it is open:
+            // a hello on the wrong port connects and gets no answer, which looks just like being ignored.
+            val first = carHelloPort
+            val others = CarHello.HELLO_PORTS.filter { it != first }
+                .filter { dev.caraalink.wireless.CarProbe.openPorts(host, listOf(it), local, 600).isNotEmpty() }
+            val ports = listOf(first) + others
+            if (others.isNotEmpty()) wirelessLog.log("hello ports open on $host: ${ports.joinToString()}")
+            for (port in ports) for ((label, pkg) in hellos) {
                 // Looked up again each time: right after the group forms our own address may not be assigned yet.
                 val bind = WirelessLink.p2pAddress(host) ?: local
-                wirelessLog.log("hello as $label to $host:${CarHello.PORT} from ${bind?.hostAddress ?: "any interface"}")
+                wirelessLog.log("hello as $label to $host:$port from ${bind?.hostAddress ?: "any interface"}")
                 // Reconnecting: a few quick tries, then the finder takes over and tries again as soon as the
                 // head unit answers on its hello port, instead of sitting ~40 s on one dead attempt.
-                val answered = CarHello.send(host, bind, pkg, attempts = if (reconnectUntil > 0L) 3 else 10)
+                val answered = CarHello.send(host, bind, pkg, port = port, attempts = if (reconnectUntil > 0L) 3 else 10)
                 val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
                 while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
                 val connectBack = SocketTransport.accepted > before
                 handler.post { diag?.hello(answered, connectBack); diagnose() }
                 if (connectBack) {
-                    wirelessLog.log("hello answered: $label (reply=$answered)")
+                    wirelessLog.log("hello answered: $label on port $port (reply=$answered)")
+                    handler.post { carHelloPort = port }
                     AppSettings.setHelloFirst(this, label)
                     return@Thread
                 }
-                wirelessLog.log("hello as $label: no connect-back (reply=$answered)")
+                wirelessLog.log("hello as $label on port $port: no connect-back (reply=$answered)")
             }
             handler.post { if (carHost?.first == host) onAttemptFailed() }
         }, "car-hello").start()
@@ -909,7 +918,7 @@ class UsbLinkForegroundService : Service() {
 
     /** Still on the hotspot: its link port answers, or it answers a ping. Network: call off the main thread. */
     private fun headUnitPresent(host: String): Boolean =
-        dev.caraalink.wireless.CarProbe.openPorts(host, listOf(CarHello.PORT), null, 1_500).isNotEmpty() ||
+        dev.caraalink.wireless.CarProbe.openPorts(host, CarHello.HELLO_PORTS, null, 1_500).isNotEmpty() ||
             runCatching { InetAddress.getByName(host).isReachable(1_500) }.getOrDefault(false)
 
     /** Everything off for this drive: radio/music/YouTube, Android Auto, and MFLink itself. */
@@ -983,6 +992,8 @@ class UsbLinkForegroundService : Service() {
     private var lanMissing = 0
     /** A device seen on the hotspot that isn't answering as a head unit yet (for the checklist). */
     private var lanDevice: String? = null
+    /** Where the head unit takes the hello: its mDNS record's port, or whichever of 10930/10931 answered. */
+    private var carHelloPort = CarHello.PORT
     /** The head unit's link port answered but it ignored the hello (its phone-link screen is closed). */
     private var carIgnoredHello: String? = null
 

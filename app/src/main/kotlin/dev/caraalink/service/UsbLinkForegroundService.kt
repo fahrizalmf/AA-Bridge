@@ -527,6 +527,8 @@ class UsbLinkForegroundService : Service() {
             session = null
             old?.stop()
         }
+        // A fresh Connect starts on the car Home, not in a video from an earlier connection.
+        dev.caraalink.video.CarYouTubeResume.clear()
         wirelessLog.log("start $mode: waiting for the head unit")
         stopping = false
         acquireWakeLock()
@@ -896,6 +898,8 @@ class UsbLinkForegroundService : Service() {
         wirelessLog.log("$why -- stopping everything (connect again from the app)")
         handler.removeCallbacks(presenceWatch)
         presenceHost = null
+        // The drive is over: the next one starts on the car Home, not in last drive's video.
+        dev.caraalink.video.CarYouTubeResume.clear()
         dev.caraalink.link.CarMedia.stopAll(this, phoneLog, why)
         dev.caraalink.aa.AaSessionProbe.active?.stop()
         // A deliberate stop, not a "connection problem": the phone's Home shows plain Connect again.
@@ -1256,7 +1260,7 @@ class UsbLinkForegroundService : Service() {
         val name = wirelessTarget?.name ?: return
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setSmallIcon(R.drawable.ic_stat_mf)
             .setContentTitle(getString(R.string.app_name))
             .setSubText(getString(R.string.made_by))
             .setContentText(getString(R.string.wireless_open_to_reconnect, name))
@@ -1397,7 +1401,7 @@ class UsbLinkForegroundService : Service() {
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setSmallIcon(R.drawable.ic_stat_mf)
             .setContentTitle(getString(R.string.app_name))
             .setSubText(getString(R.string.made_by))
             .setContentText(statusText)

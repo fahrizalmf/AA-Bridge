@@ -195,7 +195,7 @@ object UpdateChecker {
         val intent = Intent(context, dev.caraalink.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setSmallIcon(R.drawable.ic_stat_mf)
             .setContentTitle(str(context, R.string.update_available, info.versionCode))
             .setContentText(str(context, R.string.set_update_tap))
             .setContentIntent(pending)

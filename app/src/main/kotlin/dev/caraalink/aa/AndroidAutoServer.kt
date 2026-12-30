@@ -53,7 +53,7 @@ object AndroidAutoServer {
         val title = if (notResponding) R.string.notif_not_responding_title else R.string.notif_needs_tap_title
         val text = if (notResponding) R.string.notif_not_responding_text else R.string.notif_needs_tap_text
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setSmallIcon(R.drawable.ic_stat_mf)
             .setContentTitle(context.getString(title))
             .setSubText(context.getString(R.string.made_by))
             .setContentText(context.getString(text))

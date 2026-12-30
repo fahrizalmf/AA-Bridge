@@ -96,7 +96,7 @@ object CarBluetooth {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.car_bt_channel), NotificationManager.IMPORTANCE_HIGH))
         val tap = PendingIntent.getForegroundService(context, 7, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setSmallIcon(R.drawable.ic_stat_mf)
             .setContentTitle(context.getString(R.string.car_bt_detected_title))
             .setContentText(context.getString(R.string.car_bt_detected_text))
             .setContentIntent(tap)

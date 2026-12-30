@@ -37,7 +37,7 @@ import dev.caraalink.settings.Lang
 class CarYouTubeWebPresentation(
     context: Context,
     display: Display,
-    private val onHome: () -> Unit,
+    onHome: () -> Unit,
     private val onOpenAa: (() -> Unit)? = null,
     private val onOpenRadio: (() -> Unit)? = null,
     /** Said to the dock's voice button on the car Home: open straight on its search results. */
@@ -58,6 +58,29 @@ class CarYouTubeWebPresentation(
     private lateinit var progress: View
     private lateinit var progressTrack: FrameLayout
     private var bt: BtMediaButtons? = null
+    /** Left on purpose (Home, back out): nothing to pick up again later. */
+    private var leaving = false
+    private val goHome: () -> Unit = {
+        leaving = true
+        CarYouTubeResume.clear()
+        onHome()
+    }
+    /** The page and video second, refreshed every few seconds: what to reopen after a phone call. */
+    @Volatile private var lastUrl: String? = null
+    @Volatile private var lastSecond = 0
+    private val positionTick = object : Runnable {
+        override fun run() {
+            val w = web ?: return
+            w.evaluateJavascript(JS_POSITION) { raw ->
+                runCatching {
+                    val json = org.json.JSONObject(org.json.JSONArray("[$raw]").getString(0))
+                    lastUrl = json.optString("u").takeIf { it.startsWith("http") } ?: lastUrl
+                    lastSecond = json.optInt("t", 0)
+                }
+            }
+            w.postDelayed(this, 3_000)
+        }
+    }
     private var header: View? = null
     private var showBar: View? = null
 
@@ -158,8 +181,8 @@ class CarYouTubeWebPresentation(
             setBackgroundColor(CarUi.PAGE)
             setPadding(dp(14), dp(10), dp(16), dp(8))
             // No dock on YouTube (full height for the video): the car Home is the first button here.
-            addView(CarUi.iconButton(context, R.drawable.car_ic_home, 48, CarUi.circle(CarUi.ACCENT_SOFT), CarUi.ACCENT, 24) { onHome() })
-            addView(CarUi.iconButton(context, R.drawable.car_ic_back, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { if (!back()) onHome() },
+            addView(CarUi.iconButton(context, R.drawable.car_ic_home, 48, CarUi.circle(CarUi.ACCENT_SOFT), CarUi.ACCENT, 24) { goHome() })
+            addView(CarUi.iconButton(context, R.drawable.car_ic_back, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { if (!back()) goHome() },
                 LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
             addView(pill, LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(12); rightMargin = dp(12) })
             // YouTube's own start page.
@@ -196,7 +219,17 @@ class CarYouTubeWebPresentation(
         setContentView(root)
         applyBarHidden(barHiddenPref())
         logger.log("youtube web: opening $HOME_URL (signed in=$signedIn)")
-        if (initialQuery.isNullOrBlank()) webView.loadUrl(HOME_URL) else search(initialQuery)
+        // Back after a phone call: the same video, from the same second.
+        val resume = if (initialQuery.isNullOrBlank()) CarYouTubeResume.take() else null
+        when {
+            resume != null -> {
+                logger.log("youtube web: picking up where it stopped: $resume")
+                webView.loadUrl(resume)
+            }
+            initialQuery.isNullOrBlank() -> webView.loadUrl(HOME_URL)
+            else -> search(initialQuery)
+        }
+        webView.postDelayed(positionTick, 3_000)
     }
 
     /** Car Back: keyboard, full screen, then a step back in YouTube; false when there's nowhere to go. */
@@ -218,6 +251,9 @@ class CarYouTubeWebPresentation(
             w.goBack()
             return true
         }
+        // The car closes YouTube now: on purpose, nothing to reopen.
+        leaving = true
+        CarYouTubeResume.clear()
         return false
     }
 
@@ -290,6 +326,9 @@ class CarYouTubeWebPresentation(
     }
 
     override fun onStop() {
+        // Closed without the owner leaving (the head unit dropped the link for a call): remember the spot.
+        if (!leaving) lastUrl?.let { CarYouTubeResume.remember(CarYouTubeResume.withTime(it, lastSecond)) }
+        web?.removeCallbacks(positionTick)
         if (CarMedia.youtube === steeringHook) CarMedia.youtube = null
         steeringHook = null
         bt?.stop()
@@ -314,6 +353,11 @@ class CarYouTubeWebPresentation(
         const val HOME_URL = "https://m.youtube.com/"
         const val ACCOUNT_URL = "https://m.youtube.com/feed/account"
         private const val PREF_BAR_HIDDEN = "car_yt_bar_hidden"
+
+        const val JS_POSITION = """(function(){
+  var v=document.querySelector('video');
+  return JSON.stringify({u:location.href,t:v?Math.floor(v.currentTime||0):0});
+})()"""
 
         const val JS_NEXT = """(function(){
   var sel=['.ytp-next-button','button[aria-label*="Next"]','button[aria-label*="next"]','button[aria-label*="Berikutnya"]','button[aria-label*="berikutnya"]'];

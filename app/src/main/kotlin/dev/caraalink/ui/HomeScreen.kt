@@ -582,7 +582,7 @@ private fun PermissionTiles() {
     }
     if (!basicsOk) {
         Spacer(Modifier.height(8.dp))
-        LanTile(R.drawable.ic_stat_bridge, R.string.home_basics_title, R.string.home_basics_hint) { askBasics.launch(BASIC_PERMISSIONS) }
+        LanTile(R.drawable.ic_stat_mf, R.string.home_basics_title, R.string.home_basics_hint) { askBasics.launch(BASIC_PERMISSIONS) }
     }
     // The app turns the hotspot on and restarts it when the head unit is stuck (Android 11+, one permission).
     if (!hotspotCtlOk) {

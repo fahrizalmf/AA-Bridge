@@ -245,6 +245,14 @@ class CarDisplay(
                     context, display, onHome = { closeApp() },
                     onOpenAa = { leaveAppFor(onOpenAa) }, onOpenYouTube = { onOpenApp(Mode.YOUTUBE) },
                 )
+                // YouTube was playing when the head unit dropped the link (a phone call): straight back to it.
+                screen == CarScreen.CLOSED && CarYouTubeResume.pending() -> {
+                    mode = Mode.YOUTUBE
+                    CarYouTubeWebPresentation(
+                        context, display, onHome = { closeApp() },
+                        onOpenAa = { leaveAppFor(onOpenAa) }, onOpenRadio = { onOpenApp(Mode.RADIO) },
+                    )
+                }
                 // Home on the car (Android Auto closed): the Android Auto-style launcher.
                 screen == CarScreen.CLOSED -> {
                     mode = Mode.STATUS

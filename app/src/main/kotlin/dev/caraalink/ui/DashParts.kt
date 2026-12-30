@@ -233,11 +233,17 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
     ) {
         // weight(1f): a long version line must never push the settings gear off the screen.
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            // The MFLink logo on a white tile (it is drawn for a light background).
             Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Dash.Teal, Dash.Cyan))),
+                Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White)
+                    .border(1.dp, Dash.TileBorder, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("AA", color = Dash.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.mf_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                )
             }
             Spacer(Modifier.width(12.dp))
             Column {

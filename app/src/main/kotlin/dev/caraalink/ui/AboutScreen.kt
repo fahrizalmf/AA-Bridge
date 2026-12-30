@@ -37,7 +37,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_stat_bridge),
+                    painterResource(R.drawable.ic_stat_mf),
                     contentDescription = null,
                     tint = Dash.Teal,
                     modifier = Modifier.size(42.dp),

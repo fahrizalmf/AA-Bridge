@@ -12,7 +12,7 @@ import dev.caraalink.R
 import dev.caraalink.settings.Lang
 
 /**
- * A small QWERTY keyboard drawn on the car screen itself. Android would open its keyboard on the phone
+ * A search box with Android's keyboard layout ([GboardKeys]), drawn on the car screen itself. Android would open its keyboard on the phone
  * (the car display is private to AA Bridge), so searching YouTube or the radio from the head unit needs
  * its own. Fills the screen with a dimmed backdrop; tap outside or Close to dismiss.
  */
@@ -36,7 +36,7 @@ class CarKeyboard(
 
     private fun panel(): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(18), dp(14), dp(18), dp(16))
+        setPadding(dp(14), dp(12), dp(14), dp(10))
         background = CarUi.rounded(CarUi.SHEET, dp(28), CarUi.GLASS_EDGE, dp(1))
         isClickable = true // taps on the panel itself don't close it
         val top = LinearLayout(context).apply {
@@ -68,40 +68,17 @@ class CarKeyboard(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
         }
         addView(top)
-        for (row in ROWS) addView(keyRow(row), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)).apply { topMargin = dp(8) })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(key("Del", 1.5f) { if (typed.isNotEmpty()) typed.setLength(typed.length - 1); refresh() })
-            addView(key(Lang.str(context, R.string.car_space), 6f) { typed.append(' '); refresh() })
-            addView(key(Lang.str(context, R.string.car_clear), 1.5f) { typed.setLength(0); refresh() })
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)).apply { topMargin = dp(8) })
-    }
-
-    private fun keyRow(keys: String) = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        for (c in keys) addView(key(c.toString(), 1f) { typed.append(c); refresh() })
-    }
-
-    private fun key(label: String, weight: Float, onTap: () -> Unit) = TextView(context).apply {
-        text = label
-        textSize = 23f
-        gravity = Gravity.CENTER
-        setTextColor(CarUi.TEXT)
-        // Solid dark keys with soft corners, as on Android Auto's keyboard.
-        background = if (CarUi.dark) CarUi.rounded(CarUi.KEY, dp(12)) else CarUi.rounded(CarUi.KEY, dp(12), CarUi.GLASS_EDGE, dp(1))
-        isClickable = true
-        setOnClickListener { onTap() }
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-            leftMargin = dp(3); rightMargin = dp(3)
-        }
+        // The keys themselves: Android's keyboard layout (shift, ?123 symbols, Backspace that repeats).
+        addView(GboardKeys(
+            context,
+            onText = { typed.append(it); refresh() },
+            onBackspace = { if (typed.isNotEmpty()) typed.setLength(typed.length - 1); refresh() },
+            onEnter = { onSearch(typed.toString()) },
+        ).view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
     }
 
     private fun refresh() {
         field.text = typed
     }
 
-    private companion object {
-        val ROWS = listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
-    }
 }

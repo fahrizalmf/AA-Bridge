@@ -84,20 +84,36 @@ class CarYouTubeWebPresentation(
     private var header: View? = null
     private var showBar: View? = null
 
-    private fun barHiddenPref(): Boolean =
-        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_BAR_HIDDEN, false)
+    /** The top bar hides itself a few seconds after the last touch. */
+    private var autoBar: CarAutoBar? = null
+    /** Android's keyboard layout for the page's own fields (YouTube's search box, Google sign-in). */
+    private var webKeyboard: CarWebKeyboard? = null
+    private var page: LinearLayout? = null
 
-    /** Hides or shows the top bar (home, back, search, YouTube home, account); remembered for next time. */
-    private fun setBarHidden(hidden: Boolean) {
-        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(PREF_BAR_HIDDEN, hidden).apply()
-        applyBarHidden(hidden)
+    /** Shows (or with null removes) the page keyboard at the bottom; the page shrinks so the field stays in sight. */
+    private fun showWebKeyboard(view: View?) {
+        root.findViewWithTag<View>(WEB_KEYBOARD_TAG)?.let { root.removeView(it) }
+        if (view == null) {
+            page?.setPadding(0, 0, 0, 0)
+            return
+        }
+        view.tag = WEB_KEYBOARD_TAG
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        autoBar?.hide()
+        view.post { page?.setPadding(0, 0, 0, view.height) }
     }
 
-    private fun applyBarHidden(hidden: Boolean) {
-        header?.visibility = if (hidden) View.GONE else View.VISIBLE
-        if (::progressTrack.isInitialized) progressTrack.visibility = if (hidden) View.GONE else View.VISIBLE
-        showBar?.visibility = if (hidden) View.VISIBLE else View.GONE
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            val bar = autoBar
+            if (bar != null) {
+                // A tap along the top edge brings the bar back; any touch keeps a shown bar up a little longer.
+                if (!bar.visible && ev.y < dp(28) && webKeyboard?.isShown != true && fullscreen == null) bar.show() else bar.touched()
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
+
     private var steeringHook: ((MediaAction) -> Boolean)? = null
 
     private fun dp(v: Int) = CarUi.dp(context, v)
@@ -105,7 +121,7 @@ class CarYouTubeWebPresentation(
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val webView = WebView(context).apply {
+        val webView = CarWebView(context).apply {
             setBackgroundColor(CarUi.PAGE)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -125,6 +141,11 @@ class CarYouTubeWebPresentation(
                     // Stay on the web: "open in app" (intent:, vnd.youtube:) links have nowhere to go on the car.
                     return url.scheme != "http" && url.scheme != "https"
                 }
+
+                // Every page (and YouTube's in-page navigation keeps it): watch its text fields for the car keyboard.
+                override fun onPageFinished(view: WebView, url: String?) {
+                    webKeyboard?.inject()
+                }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -141,6 +162,7 @@ class CarYouTubeWebPresentation(
             }
         }
         web = webView
+        webKeyboard = CarWebKeyboard(context, webView) { view -> showWebKeyboard(view) }.also { it.install() }
         YtAccount.applyTheme(CarUi.dark)
         // Steering wheel: a WebView's video has no media session of its own, so Bluetooth next/previous went
         // to whatever app played last. Claim the buttons while YouTube is on the car and act on the page.
@@ -189,7 +211,7 @@ class CarYouTubeWebPresentation(
             addView(CarUi.iconButton(context, R.drawable.car_ic_video, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { web?.loadUrl(HOME_URL) })
             addView(account, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
             // Hide the bar (search, home, ...) for the whole screen height; the small arrow in the corner brings it back.
-            addView(CarUi.iconButton(context, R.drawable.car_ic_arrow_up, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 28) { setBarHidden(true) },
+            addView(CarUi.iconButton(context, R.drawable.car_ic_arrow_up, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 28) { autoBar?.hide() },
                 LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
         }
         this.header = header
@@ -206,9 +228,10 @@ class CarYouTubeWebPresentation(
             addView(progressTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
             addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
+        this.page = page
         // Shown only while the bar is hidden: a small see-through arrow in the top corner, out of the video's way.
         val showBarButton = CarUi.iconButton(context, R.drawable.car_ic_arrow_down, 44, CarUi.circle(Color.argb(150, 20, 20, 20)), Color.WHITE, 28) {
-            setBarHidden(false)
+            autoBar?.show()
         }
         showBar = showBarButton
         root = FrameLayout(context).apply {
@@ -217,7 +240,9 @@ class CarYouTubeWebPresentation(
             addView(showBarButton, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply { topMargin = dp(8); rightMargin = dp(10) })
         }
         setContentView(root)
-        applyBarHidden(barHiddenPref())
+        autoBar = CarAutoBar(header, showBarButton) { shown ->
+            if (::progressTrack.isInitialized) progressTrack.visibility = if (shown) View.VISIBLE else View.GONE
+        }.also { it.show() }
         logger.log("youtube web: opening $HOME_URL (signed in=$signedIn)")
         // Back after a phone call: the same video, from the same second.
         val resume = if (initialQuery.isNullOrBlank()) CarYouTubeResume.take() else null
@@ -236,6 +261,10 @@ class CarYouTubeWebPresentation(
     override fun back(): Boolean {
         if (voice?.isOpen == true) {
             voice?.close()
+            return true
+        }
+        if (webKeyboard?.isShown == true) {
+            webKeyboard?.close()
             return true
         }
         if (keyboard != null) {
@@ -329,6 +358,8 @@ class CarYouTubeWebPresentation(
         // Closed without the owner leaving (the head unit dropped the link for a call): remember the spot.
         if (!leaving) lastUrl?.let { CarYouTubeResume.remember(CarYouTubeResume.withTime(it, lastSecond)) }
         web?.removeCallbacks(positionTick)
+        autoBar?.stop()
+        webKeyboard?.close()
         if (CarMedia.youtube === steeringHook) CarMedia.youtube = null
         steeringHook = null
         bt?.stop()
@@ -352,7 +383,7 @@ class CarYouTubeWebPresentation(
     private companion object {
         const val HOME_URL = "https://m.youtube.com/"
         const val ACCOUNT_URL = "https://m.youtube.com/feed/account"
-        private const val PREF_BAR_HIDDEN = "car_yt_bar_hidden"
+        private const val WEB_KEYBOARD_TAG = "car-web-keyboard"
 
         const val JS_POSITION = """(function(){
   var v=document.querySelector('video');

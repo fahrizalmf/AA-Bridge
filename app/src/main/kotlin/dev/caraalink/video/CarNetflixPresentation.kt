@@ -50,7 +50,7 @@ class CarNetflixPresentation(
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val webView = WebView(context).apply {
+        val webView = CarWebView(context).apply {
             setBackgroundColor(Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -66,6 +66,11 @@ class CarNetflixPresentation(
                     // "Open in the app" links have nowhere to go on the car: stay on the web.
                     val scheme = request.url.scheme
                     return scheme != "http" && scheme != "https"
+                }
+
+                // Watch the page's fields (search, e-mail, password) for the car keyboard.
+                override fun onPageFinished(view: WebView, url: String?) {
+                    webKeyboard?.inject()
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -87,6 +92,7 @@ class CarNetflixPresentation(
             }
         }
         web = webView
+        webKeyboard = CarWebKeyboard(context, webView) { view -> showWebKeyboard(view) }.also { it.install() }
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -99,7 +105,7 @@ class CarNetflixPresentation(
             addView(CarUi.text(context, Lang.str(context, R.string.car_tile_netflix), 20f, Color.WHITE, bold = true).apply { maxLines = 1 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(16) })
             addView(CarUi.iconButton(context, R.drawable.car_ic_replay, 48, CarUi.circle(Color.argb(40, 255, 255, 255)), Color.WHITE, 24) { web?.reload() })
-            addView(CarUi.iconButton(context, R.drawable.car_ic_arrow_up, 48, CarUi.circle(Color.argb(40, 255, 255, 255)), Color.WHITE, 28) { setBarHidden(true) },
+            addView(CarUi.iconButton(context, R.drawable.car_ic_arrow_up, 48, CarUi.circle(Color.argb(40, 255, 255, 255)), Color.WHITE, 28) { autoBar?.hide() },
                 LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
         }
         this.header = header
@@ -109,8 +115,9 @@ class CarNetflixPresentation(
             addView(header)
             addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
+        this.page = page
         val showBarButton = CarUi.iconButton(context, R.drawable.car_ic_arrow_down, 44, CarUi.circle(Color.argb(150, 20, 20, 20)), Color.WHITE, 28) {
-            setBarHidden(false)
+            autoBar?.show()
         }
         showBar = showBarButton
         root = FrameLayout(context).apply {
@@ -119,24 +126,44 @@ class CarNetflixPresentation(
             addView(showBarButton, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply { topMargin = dp(8); rightMargin = dp(10) })
         }
         setContentView(root)
-        applyBarHidden(prefs().getBoolean(PREF_BAR_HIDDEN, false))
+        autoBar = CarAutoBar(header, showBarButton).also { it.show() }
         logger.log("netflix: opening $HOME_URL")
         webView.loadUrl(HOME_URL)
     }
 
-    private fun prefs() = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+    /** The top bar hides itself a few seconds after the last touch. */
+    private var autoBar: CarAutoBar? = null
+    /** Android's keyboard layout for Netflix's own fields (search, e-mail, password). */
+    private var webKeyboard: CarWebKeyboard? = null
+    private var page: LinearLayout? = null
 
-    private fun setBarHidden(hidden: Boolean) {
-        prefs().edit().putBoolean(PREF_BAR_HIDDEN, hidden).apply()
-        applyBarHidden(hidden)
+    private fun showWebKeyboard(view: View?) {
+        root.findViewWithTag<View>(WEB_KEYBOARD_TAG)?.let { root.removeView(it) }
+        if (view == null) {
+            page?.setPadding(0, 0, 0, 0)
+            return
+        }
+        view.tag = WEB_KEYBOARD_TAG
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        autoBar?.hide()
+        view.post { page?.setPadding(0, 0, 0, view.height) }
     }
 
-    private fun applyBarHidden(hidden: Boolean) {
-        header?.visibility = if (hidden) View.GONE else View.VISIBLE
-        showBar?.visibility = if (hidden) View.VISIBLE else View.GONE
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            val bar = autoBar
+            if (bar != null) {
+                if (!bar.visible && ev.y < dp(28) && webKeyboard?.isShown != true && fullscreen == null) bar.show() else bar.touched()
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun back(): Boolean {
+        if (webKeyboard?.isShown == true) {
+            webKeyboard?.close()
+            return true
+        }
         if (fullscreen != null) {
             exitFullscreen()
             return true
@@ -158,6 +185,8 @@ class CarNetflixPresentation(
     }
 
     override fun onStop() {
+        autoBar?.stop()
+        webKeyboard?.close()
         web?.let { w ->
             runCatching {
                 w.stopLoading()
@@ -173,7 +202,7 @@ class CarNetflixPresentation(
 
     private companion object {
         const val HOME_URL = "https://www.netflix.com/browse"
-        const val PREF_BAR_HIDDEN = "car_netflix_bar_hidden"
+        const val WEB_KEYBOARD_TAG = "car-web-keyboard"
 
         /** WebView's own Chrome version, presented as desktop Chrome on Linux (Netflix's mobile site has no player). */
         fun desktopUserAgent(webViewUa: String): String {

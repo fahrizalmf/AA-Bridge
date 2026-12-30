@@ -247,8 +247,8 @@
     <string name="car_dock_navi">Navi</string>
     <string name="car_dock_home">Home</string>
     <string name="car_dock_background">Latar</string>
-    <string name="car_widget_nav">Navigasi</string>
-    <string name="car_widget_nav_open">Buka Maps</string>
+    <string name="car_widget_nav">Android Auto</string>
+    <string name="car_widget_nav_open">Buka Android Auto</string>
     <string name="car_widget_shortcuts">Pintasan Cepat</string>
     <string name="car_widget_weather_wait">Memuat cuaca…</string>
     <string name="car_widget_weather_none">Cuaca tidak tersedia</string>
@@ -417,4 +417,5 @@
     <string name="pref_auto_hotspot_watch">Selalu siap (sambung otomatis)</string>
     <string name="pref_auto_hotspot_watch_summary">Mati: MFLink mencari head unit hanya saat aplikasi dibuka (tidak memakan baterai saat hotspot dipakai untuk perangkat lain). Nyala: juga menunggu di latar belakang setiap hotspot menyala, memakai sedikit baterai.</string>
     <string name="lan_step_car_not_ready">Head unit ditemukan (%1$s), tapi layar sambung HP-nya tertutup. Di head unit, buka EasyConnection / CarbitLink: MFLink tersambung dalam beberapa detik, tanpa perlu mematikan-nyalakan Wi-Fi.</string>
+    <string name="car_tile_netflix">Netflix</string>
 </resources>

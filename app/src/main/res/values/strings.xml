@@ -255,8 +255,8 @@
     <string name="car_dock_navi">Navi</string>
     <string name="car_dock_home">Home</string>
     <string name="car_dock_background">Wallpaper</string>
-    <string name="car_widget_nav">Navigation</string>
-    <string name="car_widget_nav_open">Open Maps</string>
+    <string name="car_widget_nav">Android Auto</string>
+    <string name="car_widget_nav_open">Open Android Auto</string>
     <string name="car_widget_shortcuts">Shortcuts</string>
     <string name="car_widget_weather_wait">Loading weather…</string>
     <string name="car_widget_weather_none">Weather unavailable</string>
@@ -427,4 +427,5 @@
     <string name="pref_auto_hotspot_watch">Always ready (connect by itself)</string>
     <string name="pref_auto_hotspot_watch_summary">Off: MFLink looks for the head unit only while the app is open (no battery used when the hotspot is on for something else). On: it also waits in the background whenever the hotspot is on, which uses some battery.</string>
     <string name="lan_step_car_not_ready">Head unit found (%1$s), but its phone-link screen is closed. On the head unit, open EasyConnection / CarbitLink: MFLink connects within a few seconds, no need to switch Wi-Fi off and on.</string>
+    <string name="car_tile_netflix">Netflix</string>
 </resources>

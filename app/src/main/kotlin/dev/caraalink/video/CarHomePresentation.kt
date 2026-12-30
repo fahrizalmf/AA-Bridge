@@ -47,6 +47,8 @@ class CarHomePresentation(
     private val onOpenRadio: () -> Unit,
     /** What was said to the dock's voice button: open YouTube on its search results. */
     private val onSearchYouTube: (String) -> Unit = {},
+    /** Netflix's website on the car screen (a shortcut). */
+    private val onOpenNetflix: () -> Unit = {},
     /** Show today's odd-even plate day in a popup that only OK closes (once per connection). */
     private val showOddEvenPopup: Boolean = false,
     /** OK pressed on that popup. */
@@ -344,10 +346,11 @@ class CarHomePresentation(
         })
         val size = if (compact) 46 else 54
         val items = listOf(
-            Triple(R.drawable.car_nav_tile, CarUi.APP_AA, R.string.car_dock_navi) to onOpenAa,
+            Triple(R.drawable.car_nav_tile, CarUi.APP_AA, R.string.car_widget_nav) to onOpenAa,
             Triple(R.drawable.car_ic_video, CarUi.APP_VIDEO, R.string.car_tile_youtube) to onOpenYouTube,
             Triple(R.drawable.car_ic_radio, CarUi.APP_RADIO, R.string.car_tile_radio) to onOpenRadio,
-            Triple(R.drawable.car_ic_palette, intArrayOf(Color.parseColor("#B388FF"), Color.parseColor("#7C4DFF")), R.string.car_dock_background) to { nextBackground() },
+            // Netflix took the wallpaper's place (the wallpaper still changes from the dock or the phone).
+            Triple(R.drawable.car_ic_movie, intArrayOf(Color.parseColor("#E50914"), Color.parseColor("#7A0A10")), R.string.car_tile_netflix) to onOpenNetflix,
         )
         for (row in items.chunked(2)) {
             addView(LinearLayout(context).apply {

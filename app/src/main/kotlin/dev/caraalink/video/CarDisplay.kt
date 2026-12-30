@@ -25,9 +25,13 @@ class CarDisplay(
     /** A launcher tile asked for YouTube or Radio; CarSession closes Android Auto, then calls [openApp]. */
     private val onOpenApp: (Mode) -> Unit,
 ) {
-    enum class Mode { STATUS, AA, MIRROR, YOUTUBE, RADIO }
+    enum class Mode { STATUS, AA, MIRROR, YOUTUBE, RADIO, NETFLIX }
 
-    private val inApp get() = mode == Mode.YOUTUBE || mode == Mode.RADIO
+    /** One of the phone-run car apps is on screen (YouTube, Radio, Netflix). */
+    val inApp get() = mode == Mode.YOUTUBE || mode == Mode.RADIO || mode == Mode.NETFLIX
+
+    /** A video app: its screen isn't rebuilt for a theme or language change (that would stop the video). */
+    private val inVideo get() = mode == Mode.YOUTUBE || mode == Mode.NETFLIX
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
@@ -64,7 +68,7 @@ class CarDisplay(
         if (key == "car_theme") main.post { refreshTheme() }
         // A new language: build the car screen again in it (YouTube keeps playing; it follows next time).
         if (key == dev.caraalink.settings.Lang.PREF) main.post {
-            if (carDisplay != null && mode != Mode.YOUTUBE && mode != Mode.AA && mirror == null) showCurrent()
+            if (carDisplay != null && !inVideo && mode != Mode.AA && mirror == null) showCurrent()
         }
     }
     private var themeWatching = false
@@ -76,7 +80,7 @@ class CarDisplay(
     private var youTubeQuery: String? = null
 
     private fun refreshTheme() {
-        if (carDisplay == null || mode == Mode.YOUTUBE || mode == Mode.AA || mirror != null) return
+        if (carDisplay == null || inVideo || mode == Mode.AA || mirror != null) return
         if (CarTheme.isDark(context) != CarUi.dark) {
             logger.log("car look: ${if (CarTheme.isDark(context)) "night (dark)" else "day (light)"}")
             showCurrent()
@@ -190,7 +194,7 @@ class CarDisplay(
      * The caller (CarSession) closes Android Auto first.
      */
     fun openApp(app: Mode) = main.post {
-        if (app != Mode.YOUTUBE && app != Mode.RADIO) return@post
+        if (app != Mode.YOUTUBE && app != Mode.RADIO && app != Mode.NETFLIX) return@post
         mirror?.end()
         screen = CarScreen.CLOSED
         mode = app
@@ -241,6 +245,7 @@ class CarDisplay(
                     onOpenAa = { leaveAppFor(onOpenAa) }, onOpenRadio = { onOpenApp(Mode.RADIO) },
                     initialQuery = youTubeQuery.also { youTubeQuery = null },
                 )
+                mode == Mode.NETFLIX -> CarNetflixPresentation(context, display, onHome = { closeApp() })
                 mode == Mode.RADIO -> CarRadioPresentation(
                     context, display, onHome = { closeApp() },
                     onOpenAa = { leaveAppFor(onOpenAa) }, onOpenYouTube = { onOpenApp(Mode.YOUTUBE) },
@@ -260,6 +265,7 @@ class CarDisplay(
                         context, display, onOpenAa = onOpenAa,
                         onOpenYouTube = { onOpenApp(Mode.YOUTUBE) },
                         onOpenRadio = { onOpenApp(Mode.RADIO) },
+                        onOpenNetflix = { onOpenApp(Mode.NETFLIX) },
                         onSearchYouTube = { query ->
                             youTubeQuery = query
                             onOpenApp(Mode.YOUTUBE)

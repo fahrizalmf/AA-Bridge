@@ -512,7 +512,7 @@ class CarSession(
     override fun onKey(key: Int) {
         logger.log("car key $key")
         if (CarKeys.isReserved(key)) {
-            if (display.mode == CarDisplay.Mode.YOUTUBE || display.mode == CarDisplay.Mode.RADIO) {
+            if (display.inApp) {
                 if (key == CarKeys.KEY_HOME) display.closeApp() else display.appBack()
                 return
             }

@@ -241,6 +241,7 @@ class UsbLinkForegroundService : Service() {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 // Stopped by hand from the notification: no waiting for the hotspot either, until the app opens again.
                 stopWatch()
+                if (wirelessStreamed || wirelessCarSeen) dev.caraalink.link.CarMedia.stopAll(this, phoneLog, "stopped from the notification")
                 stopping = true
                 stopSelfCleanly()
             }
@@ -653,7 +654,9 @@ class UsbLinkForegroundService : Service() {
         session?.stop()
         session = null
         lateinit var s: CarSession
-        s = CarSession(this, null, keepAndroidAuto = true, showSupportPage = supportPageDue(fresh)) { reason -> handler.post { if (session === s) onWirelessSessionEnded(reason) } }
+        s = CarSession(this, null, keepAndroidAuto = true, showSupportPage = supportPageDue(fresh), stopMediaOnEnd = false) { reason ->
+            handler.post { if (session === s) onWirelessSessionEnded(reason) }
+        }
         session = s
         s.startWireless()
     }
@@ -802,6 +805,10 @@ class UsbLinkForegroundService : Service() {
         reconnectUntil = 0L
         connectFailures = 0
         wirelessStreamed = true
+        // Back after a drop (the call ended): the presence check stops.
+        wirelessStreamedAgain = true
+        presenceHost = null
+        handler.removeCallbacks(presenceWatch)
         // A hotspot "car" has no Wi-Fi Direct address; remembering it would break the Wi-Fi Direct reconnect.
         if (!isHotspot) AppSettings.setWirelessCar(this, target)
         if (isHotspot) {
@@ -822,12 +829,24 @@ class UsbLinkForegroundService : Service() {
         // the background. The next drive starts fresh from the app's Connect button.
         // Also when it had only just answered (no picture yet): a link that breaks is not retried in the background.
         if (isHotspot && (wirelessStreamed || wirelessCarSeen)) {
-            wirelessLog.log("head unit disconnected -- stopping everything (connect again from the app)")
-            dev.caraalink.link.CarMedia.stopAll(this, phoneLog, "head unit disconnected")
-            dev.caraalink.aa.AaSessionProbe.active?.stop()
-            // A deliberate stop, not a "connection problem": the phone's Home shows plain Connect again.
-            ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.DISCONNECTED, lastError = null) }
-            endWireless(WirelessPhase.IDLE)
+            val host = carHost?.first ?: SocketTransport.hotspotPeer
+            val gone = reason.startsWith("head unit gone") || reason.startsWith("phone's Wi-Fi") ||
+                android.os.SystemClock.elapsedRealtime() - carOffAt < CAR_OFF_GRACE_MS
+            if (host == null || gone) {
+                stopForGood("head unit disconnected")
+                return
+            }
+            // The link dropped but the head unit may still be on the hotspot -- a phone call or another screen on
+            // it. Then stay ready and connect again as soon as it comes back; only a head unit that has left the
+            // hotspot (switched off) ends everything.
+            wirelessLog.log("link dropped ($reason) -- is the head unit still on the hotspot?")
+            Thread({
+                val present = headUnitPresent(host)
+                handler.post {
+                    if (stopping) return@post
+                    if (present) waitForHeadUnit(host) else stopForGood("head unit left the hotspot")
+                }
+            }, "car-present").start()
             return
         }
         val gone = reason.startsWith("head unit gone") || reason.startsWith("phone's Wi-Fi")
@@ -860,6 +879,70 @@ class UsbLinkForegroundService : Service() {
      * After a drop on hotspot/same Wi-Fi: with auto-reconnect on, keep trying for as long as the phone's
      * hotspot (or Wi-Fi) is there, up to a few hours; [lanWatch] ends it once that network is gone.
      */
+    // ---- The head unit stepped away (phone call, another screen) but is still on the hotspot -------------------
+
+    /** Set when a picture comes again after a drop; the presence check then has nothing left to do. */
+    private var wirelessStreamedAgain = false
+    private var presenceHost: String? = null
+    private var presenceMisses = 0
+
+    /** Still on the hotspot: its link port answers, or it answers a ping. Network: call off the main thread. */
+    private fun headUnitPresent(host: String): Boolean =
+        dev.caraalink.wireless.CarProbe.openPorts(host, listOf(CarHello.PORT), null, 1_500).isNotEmpty() ||
+            runCatching { InetAddress.getByName(host).isReachable(1_500) }.getOrDefault(false)
+
+    /** Everything off for this drive: radio/music/YouTube, Android Auto, and MFLink itself. */
+    private fun stopForGood(why: String) {
+        wirelessLog.log("$why -- stopping everything (connect again from the app)")
+        handler.removeCallbacks(presenceWatch)
+        presenceHost = null
+        dev.caraalink.link.CarMedia.stopAll(this, phoneLog, why)
+        dev.caraalink.aa.AaSessionProbe.active?.stop()
+        // A deliberate stop, not a "connection problem": the phone's Home shows plain Connect again.
+        ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.DISCONNECTED, lastError = null) }
+        endWireless(WirelessPhase.IDLE)
+    }
+
+    /**
+     * Stay ready while the head unit is still on the hotspot: say hello again and again (the head unit connects
+     * back once its phone-link screen is up again, e.g. after the call), and check every 10 s that it is still
+     * there. Gone twice in a row, or an hour without coming back, ends everything.
+     */
+    private fun waitForHeadUnit(host: String) {
+        wirelessLog.log("head unit $host is still on the hotspot -- staying ready, connecting again when it comes back")
+        wirelessStreamedAgain = false
+        presenceHost = host
+        presenceMisses = 0
+        reconnectUntil = android.os.SystemClock.elapsedRealtime() + PRESENT_WAIT_MAX_MS
+        ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.RECONNECTING, phase = ConnectionPhase.DISCONNECTED, lastError = null) }
+        armWirelessTimeout(PRESENT_WAIT_MAX_MS) { stopForGood("head unit didn't come back within an hour") }
+        handler.removeCallbacks(presenceWatch)
+        handler.postDelayed(presenceWatch, PRESENCE_CHECK_MS)
+        val local = carHost?.second
+        startWirelessSession()
+        carHost = host to local
+        sendHello(host, local)
+    }
+
+    private val presenceWatch = object : Runnable {
+        override fun run() {
+            val host = presenceHost ?: return
+            if (stopping || wirelessStreamedAgain) return
+            Thread({
+                val present = headUnitPresent(host)
+                handler.post {
+                    if (stopping || wirelessStreamedAgain || presenceHost != host) return@post
+                    presenceMisses = if (present) 0 else presenceMisses + 1
+                    if (presenceMisses >= 2) {
+                        stopForGood("head unit left the hotspot")
+                        return@post
+                    }
+                    handler.postDelayed(this, PRESENCE_CHECK_MS)
+                }
+            }, "car-present").start()
+        }
+    }
+
     private fun armLanReconnect(short: Boolean = false) {
         // A new look for the head unit: the hotspot may be restarted again if it sits there without answering.
         hotspotKicks = 0
@@ -1373,6 +1456,9 @@ class UsbLinkForegroundService : Service() {
         /** Head unit gone without a Bluetooth sign: look for it this long (a stop to refuel), then give up. */
         private const val CAR_GONE_RECONNECT_MS = 10 * 60_000L
         private const val CAR_OFF_GRACE_MS = 90_000L
+        /** Head unit still on the hotspot after a drop (a phone call): stay ready this long at most. */
+        private const val PRESENT_WAIT_MAX_MS = 60 * 60_000L
+        private const val PRESENCE_CHECK_MS = 10_000L
         private const val MAX_HOTSPOT_KICKS = 2
         /** A device on the hotspot this long without answering as a head unit: restart the hotspot. */
         private const val KICK_SILENT_DEVICE_MS = 6_000L

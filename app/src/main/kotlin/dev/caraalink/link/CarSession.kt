@@ -27,6 +27,11 @@ class CarSession(
     private val keepAndroidAuto: Boolean = false,
     /** Once a month, a fresh connection shows the support page before Android Auto. */
     private val showSupportPage: Boolean = false,
+    /**
+     * Stop the radio/music when the session ends. Wireless sessions leave that to the service: a phone call
+     * can take the head unit away for a while without the car being gone.
+     */
+    private val stopMediaOnEnd: Boolean = true,
     private val onEnded: (String) -> Unit,
 ) : MirrorHost {
 
@@ -142,7 +147,7 @@ class CarSession(
     private fun release() {
         // Head unit off or the link lost: nothing keeps playing for a car that isn't there (YouTube closes
         // with the car screen below).
-        if (hadCar && !released) CarMedia.stopAll(context, logger, "session ended")
+        if (stopMediaOnEnd && hadCar && !released) CarMedia.stopAll(context, logger, "session ended")
         released = true
         main.post { btButtons.stop() }
         aaWatchdog.removeCallbacksAndMessages(null)

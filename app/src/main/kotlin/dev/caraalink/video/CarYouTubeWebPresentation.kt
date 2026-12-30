@@ -58,6 +58,23 @@ class CarYouTubeWebPresentation(
     private lateinit var progress: View
     private lateinit var progressTrack: FrameLayout
     private var bt: BtMediaButtons? = null
+    private var header: View? = null
+    private var showBar: View? = null
+
+    private fun barHiddenPref(): Boolean =
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_BAR_HIDDEN, false)
+
+    /** Hides or shows the top bar (home, back, search, YouTube home, account); remembered for next time. */
+    private fun setBarHidden(hidden: Boolean) {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(PREF_BAR_HIDDEN, hidden).apply()
+        applyBarHidden(hidden)
+    }
+
+    private fun applyBarHidden(hidden: Boolean) {
+        header?.visibility = if (hidden) View.GONE else View.VISIBLE
+        if (::progressTrack.isInitialized) progressTrack.visibility = if (hidden) View.GONE else View.VISIBLE
+        showBar?.visibility = if (hidden) View.VISIBLE else View.GONE
+    }
     private var steeringHook: ((MediaAction) -> Boolean)? = null
 
     private fun dp(v: Int) = CarUi.dp(context, v)
@@ -148,7 +165,11 @@ class CarYouTubeWebPresentation(
             // YouTube's own start page.
             addView(CarUi.iconButton(context, R.drawable.car_ic_video, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 24) { web?.loadUrl(HOME_URL) })
             addView(account, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
+            // Hide the bar (search, home, ...) for the whole screen height; the small arrow in the corner brings it back.
+            addView(CarUi.iconButton(context, R.drawable.car_ic_arrow_up, 48, CarUi.circle(CarUi.GLASS), CarUi.TEXT, 28) { setBarHidden(true) },
+                LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(10) })
         }
+        this.header = header
         // Thin loading line under the bar, like Android Auto's.
         progress = View(context).apply { background = CarUi.rounded(CarUi.ACCENT, dp(2)) }
         progressTrack = FrameLayout(context).apply {
@@ -162,11 +183,18 @@ class CarYouTubeWebPresentation(
             addView(progressTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
             addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
+        // Shown only while the bar is hidden: a small see-through arrow in the top corner, out of the video's way.
+        val showBarButton = CarUi.iconButton(context, R.drawable.car_ic_arrow_down, 44, CarUi.circle(Color.argb(150, 20, 20, 20)), Color.WHITE, 28) {
+            setBarHidden(false)
+        }
+        showBar = showBarButton
         root = FrameLayout(context).apply {
             setBackgroundColor(CarUi.PAGE)
             addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(showBarButton, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply { topMargin = dp(8); rightMargin = dp(10) })
         }
         setContentView(root)
+        applyBarHidden(barHiddenPref())
         logger.log("youtube web: opening $HOME_URL (signed in=$signedIn)")
         if (initialQuery.isNullOrBlank()) webView.loadUrl(HOME_URL) else search(initialQuery)
     }
@@ -285,6 +313,7 @@ class CarYouTubeWebPresentation(
     private companion object {
         const val HOME_URL = "https://m.youtube.com/"
         const val ACCOUNT_URL = "https://m.youtube.com/feed/account"
+        private const val PREF_BAR_HIDDEN = "car_yt_bar_hidden"
 
         const val JS_NEXT = """(function(){
   var sel=['.ytp-next-button','button[aria-label*="Next"]','button[aria-label*="next"]','button[aria-label*="Berikutnya"]','button[aria-label*="berikutnya"]'];

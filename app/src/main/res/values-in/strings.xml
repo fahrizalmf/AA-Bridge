@@ -436,4 +436,10 @@
     <string name="lan_toggle_no">Matikan-nyalakan Wi-Fi head unit: tidak perlu</string>
     <string name="lan_toggle_try">Matikan-nyalakan Wi-Fi head unit: hanya jika membuka EasyConnection tidak membantu</string>
     <string name="lan_toggle_yes">Matikan-nyalakan Wi-Fi head unit: YA, lakukan sekarang</string>
+    <string name="lan_verdict_screen_closed">Layar EasyConnection di head unit tertutup</string>
+    <string name="lan_verdict_screen_closed_do">Head unit ada di hotspot, tapi sedang tidak mencari HP. Di head unit, buka EasyConnection / CarbitLink dan biarkan tampil: MFLink terus bertanya dan langsung tersambung begitu layar itu terbuka.</string>
+    <string name="lan_verdict_busy">Head unit bilang sudah tersambung</string>
+    <string name="lan_verdict_busy_do">Head unit masih memegang sambungan ke aplikasi atau HP lain. Force stop CarbitLink-EasyConnection di HP yang ada di mobil, lalu matikan-nyalakan Wi-Fi head unit.</string>
+    <string name="lan_official_app">Aplikasi CarbitLink-EasyConnection terpasang di HP ini. Kalau sedang berjalan, ia bisa merebut head unit sebelum MFLink.</string>
+    <string name="lan_official_app_stop">Buka info aplikasinya untuk Force stop</string>
 </resources>

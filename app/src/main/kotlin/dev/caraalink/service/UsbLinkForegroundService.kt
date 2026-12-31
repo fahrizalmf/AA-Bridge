@@ -531,7 +531,9 @@ class UsbLinkForegroundService : Service() {
         dev.caraalink.video.CarYouTubeResume.clear()
         diag = if (mode == AppSettings.LanMode.HOTSPOT) dev.caraalink.wireless.HotspotDiagnosis { android.os.SystemClock.elapsedRealtime() } else null
         lastVerdict = null
-        ConnectionStateHolder.update { it.copy(lanVerdict = null) }
+        val official = runCatching { packageManager.getPackageInfo(CarHello.CARBITLINK_PACKAGE, 0); true }.getOrDefault(false)
+        if (official) wirelessLog.log("note: CarbitLink-EasyConnection is installed on this phone -- if it runs, it can hold the head unit")
+        ConnectionStateHolder.update { it.copy(lanVerdict = null, officialAppInstalled = official) }
         wirelessLog.log("start $mode: waiting for the head unit")
         stopping = false
         acquireWakeLock()
@@ -747,36 +749,74 @@ class UsbLinkForegroundService : Service() {
     private fun sendHello(host: String, local: InetAddress?) {
         Thread({
             val before = SocketTransport.accepted
-            val hellos = listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)
-                .sortedBy { (label, _) -> if (label == AppSettings.helloFirst(this)) 0 else 1 }
-            // The port the head unit named (mDNS) or answered on first, then the other known hello port if it is open:
-            // a hello on the wrong port connects and gets no answer, which looks just like being ignored.
-            val first = carHelloPort
-            val others = CarHello.HELLO_PORTS.filter { it != first }
-                .filter { dev.caraalink.wireless.CarProbe.openPorts(host, listOf(it), local, 600).isNotEmpty() }
-            val ports = listOf(first) + others
-            if (others.isNotEmpty()) wirelessLog.log("hello ports open on $host: ${ports.joinToString()}")
-            for (port in ports) for ((label, pkg) in hellos) {
-                // Looked up again each time: right after the group forms our own address may not be assigned yet.
-                val bind = WirelessLink.p2pAddress(host) ?: local
-                wirelessLog.log("hello as $label to $host:$port from ${bind?.hostAddress ?: "any interface"}")
-                // Reconnecting: a few quick tries, then the finder takes over and tries again as soon as the
-                // head unit answers on its hello port, instead of sitting ~40 s on one dead attempt.
-                val answered = CarHello.send(host, bind, pkg, port = port, attempts = if (reconnectUntil > 0L) 3 else 10)
-                val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
-                while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
-                val connectBack = SocketTransport.accepted > before
-                handler.post { diag?.hello(answered, connectBack); diagnose() }
-                if (connectBack) {
-                    wirelessLog.log("hello answered: $label on port $port (reply=$answered)")
-                    handler.post { carHelloPort = port }
-                    AppSettings.setHelloFirst(this, label)
+            val wanted = { !stopping && carHost?.first == host }
+
+            // First ask the head unit itself (unicast mDNS): it answers only while its EasyConnection screen is
+            // looking for a phone, and its record names the hello port and the package it expects.
+            var record = dev.caraalink.wireless.MdnsProbe.query(host)
+            if (record == null) {
+                wirelessLog.log("mDNS: head unit $host doesn't answer -- its EasyConnection screen isn't looking for a phone")
+                handler.post { diag?.mdns(answered = false); diagnose() }
+                // One hello anyway (some head units have no mDNS), then watch for the screen to be opened: the
+                // moment it answers, the full hello goes out -- no need to tap Connect again.
+                if (helloOnce(host, local, carHelloPort, "carbitlink", CarHello.CARBITLINK_PACKAGE, before)) return@Thread
+                val until = android.os.SystemClock.elapsedRealtime() + MDNS_WATCH_MS
+                while (record == null && wanted() && android.os.SystemClock.elapsedRealtime() < until) {
+                    Thread.sleep(1_500)
+                    if (SocketTransport.accepted > before) {
+                        wirelessLog.log("head unit connected by itself")
+                        return@Thread
+                    }
+                    record = dev.caraalink.wireless.MdnsProbe.query(host, timeoutMs = 700, tries = 1)
+                }
+                if (record == null) {
+                    if (wanted()) handler.post { if (carHost?.first == host) onAttemptFailed() }
                     return@Thread
                 }
-                wirelessLog.log("hello as $label on port $port: no connect-back (reply=$answered)")
+                wirelessLog.log("mDNS: head unit woke up (EasyConnection screen opened)")
+            }
+            val rec = record ?: return@Thread
+            wirelessLog.log("mDNS record from head unit: ${rec.describe()}")
+            handler.post { diag?.mdns(answered = true, busy = rec.busy); diagnose() }
+            if (rec.busy) wirelessLog.log("head unit reports it is already connected by another channel")
+
+            // Its record's port and package first; then the other known hello ports (if open) and packages.
+            val first = rec.port?.takeIf { it in 1..65535 } ?: carHelloPort
+            val others = (listOf(carHelloPort) + CarHello.HELLO_PORTS).distinct().filter { it != first }
+                .filter { dev.caraalink.wireless.CarProbe.openPorts(host, listOf(it), local, 600).isNotEmpty() }
+            val ports = listOf(first) + others
+            val hellos = (listOfNotNull(rec.packageName?.let { "head unit's" to it }) +
+                listOf("carbitlink" to CarHello.CARBITLINK_PACKAGE, "own" to packageName)
+                    .sortedBy { (label, _) -> if (label == AppSettings.helloFirst(this)) 0 else 1 })
+                .distinctBy { it.second }
+            for (port in ports) for ((label, pkg) in hellos) {
+                if (!wanted()) return@Thread
+                if (helloOnce(host, local, port, label, pkg, before)) return@Thread
             }
             handler.post { if (carHost?.first == host) onAttemptFailed() }
         }, "car-hello").start()
+    }
+
+    /** One hello and the wait for the connect-back; true (and remembered) when the head unit connected. */
+    private fun helloOnce(host: String, local: InetAddress?, port: Int, label: String, pkg: String, before: Int): Boolean {
+        // Looked up again each time: right after the group forms our own address may not be assigned yet.
+        val bind = WirelessLink.p2pAddress(host) ?: local
+        wirelessLog.log("hello as $label ($pkg) to $host:$port from ${bind?.hostAddress ?: "any interface"}")
+        // Reconnecting: a few quick tries, then the finder takes over and tries again as soon as the
+        // head unit answers on its hello port, instead of sitting ~40 s on one dead attempt.
+        val answered = CarHello.send(host, bind, pkg, port = port, attempts = if (reconnectUntil > 0L) 3 else 10)
+        val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
+        while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
+        val connectBack = SocketTransport.accepted > before
+        handler.post { diag?.hello(answered, connectBack); diagnose() }
+        if (connectBack) {
+            wirelessLog.log("hello answered: $label on port $port (reply=$answered)")
+            handler.post { carHelloPort = port }
+            if (label != "head unit's") AppSettings.setHelloFirst(this, label)
+            return true
+        }
+        wirelessLog.log("hello as $label on port $port: no connect-back (reply=$answered)")
+        return false
     }
 
     /** Gives up, or inside the reconnect window drops the attempt and scans again. */
@@ -1523,6 +1563,8 @@ class UsbLinkForegroundService : Service() {
         /** Head unit gone without a Bluetooth sign: look for it this long (a stop to refuel), then give up. */
         private const val CAR_GONE_RECONNECT_MS = 10 * 60_000L
         private const val CAR_OFF_GRACE_MS = 90_000L
+        /** After a silent mDNS: how long to keep asking the head unit before the search starts over. */
+        private const val MDNS_WATCH_MS = 20_000L
         /** Head unit still on the hotspot after a drop (a phone call): stay ready this long at most. */
         private const val PRESENT_WAIT_MAX_MS = 60 * 60_000L
         private const val PRESENCE_CHECK_MS = 10_000L

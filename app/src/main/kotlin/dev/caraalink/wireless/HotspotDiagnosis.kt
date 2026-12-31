@@ -22,6 +22,15 @@ enum class HotspotVerdict(
     /** Something is on the hotspot but the head unit's link port (10930) is closed: its link app isn't running. */
     LINK_APP_CLOSED(Toggle.TRY_FIRST, "a device is on the hotspot but its link port 10930 is closed -- open EasyConnection on the head unit; if that doesn't help, switch its Wi-Fi off and on"),
 
+    /**
+     * The link port is open, but the head unit doesn't answer mDNS either: its EasyConnection screen isn't
+     * looking for a phone (it only does while that screen is open). Opening it is the fix.
+     */
+    LINK_SCREEN_CLOSED(Toggle.TRY_FIRST, "head unit's link port is open but it doesn't answer mDNS -- its EasyConnection screen is closed; open EasyConnection on the head unit (MFLink connects the moment it does)"),
+
+    /** Its own mDNS record says it is already connected to another phone or channel. */
+    HEAD_UNIT_BUSY(Toggle.YES, "head unit says it is already connected by another channel -- force-stop CarbitLink-EasyConnection on phones near the car, then switch the head unit's Wi-Fi off and on"),
+
     /** The link port is open but the head unit ignores the hello (no reply, no connect-back). */
     HELLO_IGNORED(Toggle.TRY_FIRST, "head unit's link port is open but it ignores the hello -- its EasyConnection screen is closed or it still holds an old link; open EasyConnection on the head unit"),
 
@@ -55,6 +64,11 @@ class HotspotDiagnosis(private val now: () -> Long) {
         private set
     var connectBacks = 0
         private set
+    /** null = not asked yet; false = the head unit didn't answer its mDNS; true = it did. */
+    var mdnsAnswered: Boolean? = null
+        private set
+    var mdnsBusy = false
+        private set
     var droppedEarly = 0
         private set
     private val startedAt = now()
@@ -84,11 +98,19 @@ class HotspotDiagnosis(private val now: () -> Long) {
 
     fun dropped() { droppedEarly++ }
 
+    /** What the head unit's own mDNS record said (or that it said nothing). */
+    fun mdns(answered: Boolean, busy: Boolean = false) {
+        mdnsAnswered = answered
+        mdnsBusy = busy
+    }
+
     fun verdict(): HotspotVerdict = when {
         !hotspotOn -> HotspotVerdict.HOTSPOT_OFF
         droppedEarly > 0 && connectBacks > 0 -> HotspotVerdict.DROPPED_EARLY
         connectBacks > 0 -> HotspotVerdict.LOOKING
         replies > 0 -> HotspotVerdict.NO_CONNECT_BACK
+        mdnsBusy -> HotspotVerdict.HEAD_UNIT_BUSY
+        portOpen != null && hellos > 0 && mdnsAnswered == false -> HotspotVerdict.LINK_SCREEN_CLOSED
         portOpen != null && hellos > 0 ->
             if (ignoredSince != UNSET && now() - ignoredSince >= IGNORED_LONG_MS) HotspotVerdict.HELLO_IGNORED_LONG
             else HotspotVerdict.HELLO_IGNORED
@@ -101,7 +123,7 @@ class HotspotDiagnosis(private val now: () -> Long) {
     /** One line with every count, for the log. */
     fun summary(): String =
         "hotspot=${if (hotspotOn) "on" else "off"} phone=${ourAddress ?: "unknown"} device=${deviceSeen ?: "-"} " +
-            "port10930=${portOpen ?: "closed/unknown"} hellos=$hellos replies=$replies connectBacks=$connectBacks dropped=$droppedEarly"
+            "port10930=${portOpen ?: "closed/unknown"} mdns=${when (mdnsAnswered) { null -> "not asked"; true -> if (mdnsBusy) "answered (busy)" else "answered"; false -> "silent" }} hellos=$hellos replies=$replies connectBacks=$connectBacks dropped=$droppedEarly"
 
     companion object {
         /** A full subnet scan takes this long: before it, "nothing found" means nothing yet. */

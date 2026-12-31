@@ -56,4 +56,20 @@ class HotspotDiagnosisTest {
         d.dropped()
         assertEquals(HotspotVerdict.DROPPED_EARLY, d.verdict())
     }
+
+    @Test fun silentMdnsMeansLinkScreenClosed() {
+        val d = diag()
+        d.port("10.0.0.5")
+        d.mdns(answered = false)
+        d.hello(reply = false, connectBack = false)
+        assertEquals(HotspotVerdict.LINK_SCREEN_CLOSED, d.verdict())
+    }
+
+    @Test fun busyRecordWins() {
+        val d = diag()
+        d.port("10.0.0.5")
+        d.mdns(answered = true, busy = true)
+        d.hello(reply = false, connectBack = false)
+        assertEquals(HotspotVerdict.HEAD_UNIT_BUSY, d.verdict())
+    }
 }

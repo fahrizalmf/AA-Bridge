@@ -53,13 +53,60 @@ class CarWebKeyboard(
         web.evaluateJavascript(JS_WATCH, null)
     }
 
+    /**
+     * How keys reach the page. Real key presses first (what a USB keyboard does): pages with one box per
+     * digit -- Netflix's profile PIN -- only take those, and with text typed in by script they sent a broken
+     * PIN ("Something went wrong. Please try the last step again"). If the first press doesn't change the
+     * field, the page doesn't take key presses here and the text is typed in by script from then on.
+     */
+    private var useKeys: Boolean? = null
+    private val keyMap by lazy { android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) }
+
+    private fun sendKeys(events: Array<android.view.KeyEvent>) {
+        web.requestFocus()
+        for (e in events) web.dispatchKeyEvent(e)
+    }
+
+    private fun sendKey(code: Int) = sendKeys(arrayOf(
+        android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code),
+        android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code),
+    ))
+
+    private fun jsInsert(text: String) = web.evaluateJavascript("($JS_INSERT)(${org.json.JSONObject.quote(text)})", null)
+
+    private fun typeText(text: String) {
+        val events = keyMap.getEvents(text.toCharArray())
+        when {
+            events == null || useKeys == false -> jsInsert(text)
+            useKeys == true -> sendKeys(events)
+            else -> web.evaluateJavascript(JS_FIELD) { beforeRaw ->
+                val before = FieldState.parse(beforeRaw)
+                sendKeys(events)
+                main.postDelayed({
+                    web.evaluateJavascript(JS_FIELD) { afterRaw ->
+                        // Taken: the field grew, or the page moved on to the next box (one box per PIN digit).
+                        useKeys = FieldState.parse(afterRaw).tookInput(before)
+                        if (useKeys == false) jsInsert(text)
+                    }
+                }, 150)
+            }
+        }
+    }
+
     fun open() {
         if (shown != null) return
         val keys = GboardKeys(
             context,
-            onText = { text -> web.evaluateJavascript("($JS_INSERT)(${org.json.JSONObject.quote(text)})", null) },
-            onBackspace = { web.evaluateJavascript(JS_BACKSPACE, null) },
-            onEnter = { web.evaluateJavascript(JS_ENTER) { result -> if (result?.contains("submit") == true) close() } },
+            onText = { text -> typeText(text) },
+            onBackspace = { if (useKeys == true) sendKey(android.view.KeyEvent.KEYCODE_DEL) else web.evaluateJavascript(JS_BACKSPACE, null) },
+            onEnter = {
+                if (useKeys == true) {
+                    // A real Enter submits forms the way the page expects.
+                    sendKey(android.view.KeyEvent.KEYCODE_ENTER)
+                } else {
+                    web.evaluateJavascript(JS_ENTER) { result -> if (result?.contains("submit") == true) close() }
+                }
+            },
             onHide = { close() },
         )
         shown = keys.view
@@ -145,10 +192,33 @@ class CarWebKeyboard(
   return 'key';
 })()"""
 
+        /** "id:length" of the focused field (ids are given out here, so a move to the next box shows). */
+        private const val JS_FIELD = """(function(){
+  var e = document.activeElement; if (!e) return 'none';
+  if (!e.__mflinkId) { window.__mflinkNext = (window.__mflinkNext || 0) + 1; e.__mflinkId = window.__mflinkNext; }
+  var n = ('value' in e) ? (e.value || '').length : (e.textContent || '').length;
+  return e.__mflinkId + ':' + n;
+})()"""
+
         private const val JS_SCROLL = """(function(){
   var e = document.activeElement;
   if (e && e.scrollIntoView) try { e.scrollIntoView({block: 'center'}); } catch (x) { e.scrollIntoView(); }
 })()"""
+    }
+}
+
+/** The focused field before and after a key press, from [CarWebKeyboard]'s "id:length" probe. */
+internal data class FieldState(val id: String?, val length: Int) {
+    fun tookInput(before: FieldState): Boolean = id != null && (id != before.id || length > before.length)
+
+    companion object {
+        /** [raw] is evaluateJavascript's result: a JSON string such as "\"3:5\"". */
+        fun parse(raw: String?): FieldState {
+            val v = raw?.trim()?.removePrefix("\"")?.removeSuffix("\"") ?: return FieldState(null, -1)
+            val i = v.indexOf(':')
+            if (i <= 0) return FieldState(null, -1)
+            return FieldState(v.substring(0, i), v.substring(i + 1).toIntOrNull() ?: -1)
+        }
     }
 }
 

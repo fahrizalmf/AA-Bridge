@@ -62,6 +62,8 @@ data class ConnectionSnapshot(
     val lanHost: String? = null,
     /** Hotspot way: why it hasn't connected yet, and whether the head unit's Wi-Fi needs switching off and on. */
     val lanVerdict: dev.caraalink.wireless.HotspotVerdict? = null,
+    /** The official CarbitLink-EasyConnection app is installed on this phone (it can hold the head unit). */
+    val officialAppInstalled: Boolean = false,
 )
 
 /**

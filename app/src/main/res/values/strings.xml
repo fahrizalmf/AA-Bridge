@@ -446,4 +446,10 @@
     <string name="lan_toggle_no">Switch the head unit\'s Wi-Fi off and on: not needed</string>
     <string name="lan_toggle_try">Switch the head unit\'s Wi-Fi off and on: only if opening EasyConnection doesn\'t help</string>
     <string name="lan_toggle_yes">Switch the head unit\'s Wi-Fi off and on: YES, do it now</string>
+    <string name="lan_verdict_screen_closed">The head unit\'s EasyConnection screen is closed</string>
+    <string name="lan_verdict_screen_closed_do">The head unit is on the hotspot but isn\'t looking for a phone right now. On the head unit, open EasyConnection / CarbitLink and leave it on screen: MFLink keeps asking and connects the moment it opens.</string>
+    <string name="lan_verdict_busy">The head unit says it is already connected</string>
+    <string name="lan_verdict_busy_do">It still holds a link to another app or phone. Force-stop CarbitLink-EasyConnection on phones near the car, then switch the head unit\'s Wi-Fi off and on.</string>
+    <string name="lan_official_app">CarbitLink-EasyConnection is installed on this phone. When it runs it can take the head unit before MFLink does.</string>
+    <string name="lan_official_app_stop">Open its app info to Force stop</string>
 </resources>
